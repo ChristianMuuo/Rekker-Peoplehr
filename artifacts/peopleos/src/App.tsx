@@ -213,12 +213,13 @@ const workNav: NavItem[] = [
   { label: 'Performance', href: '/performance', icon: ArrowUpRight },
   { label: 'Learning', href: '/learning', icon: FileText },
   { label: 'Documents', href: '/documents', icon: FileText },
-  { label: 'ML intelligence', href: '/ml', icon: BrainCircuit },
+  { label: 'HR Cases', href: '/hr-cases', icon: ShieldAlert },
   { label: 'Reports & Analytics', href: '/reports', icon: ArrowDownRight },
 ];
-const workforceErpNav: NavItem[] = [
-  { label: 'Workforce ERP', href: '/workforce-erp', icon: Factory },
-  { label: 'HR Cases', href: '/hr-cases', icon: ShieldAlert },
+const labsNav: NavItem[] = [
+  { label: 'Workforce ERP (Preview)', href: '/workforce-erp', icon: Factory },
+  { label: 'ML intelligence (Preview)', href: '/ml', icon: BrainCircuit },
+  { label: 'Agent hub (Concept)', href: '/agent-hub', icon: Sparkles },
 ];
 
 function AppHomeRedirect() { return <><Show when="signed-in"><Redirect to="/overview" /></Show><Show when="signed-out"><Home /></Show></>; }
@@ -277,7 +278,12 @@ function AppFrame() {
   // On Vercel static deployments, the placeholder fills in immediately.
   if (!auth) return <ErrorState onRetry={() => refetch()} title="Workspace access unavailable" />;
   const visibleWorkNav = workNav.filter(item => item.permission !== 'canViewPayroll' || auth.canViewPayroll);
-  const nav = [...primaryNav, ...visibleWorkNav, ...workforceErpNav, { label: 'Agent hub', href: '/agent-hub', icon: Sparkles }, ...(auth.canViewAudit ? [{ label: 'Audit trail', href: '/audit', icon: ShieldCheck, permission: 'canViewAudit' as const }] : []), ...(auth.canManageSettings || auth.canViewAudit ? [{ label: 'Diagnostics', href: '/diagnostics', icon: Activity }] : []), ...(auth.canManageSettings ? [{ label: 'Settings', href: '/settings', icon: Settings2, permission: 'canManageSettings' as const }] : [])];
+  const governanceNav: NavItem[] = [
+    ...(auth.canViewAudit ? [{ label: 'Audit trail', href: '/audit', icon: ShieldCheck, permission: 'canViewAudit' as const }] : []),
+    ...(auth.canManageSettings || auth.canViewAudit ? [{ label: 'Diagnostics', href: '/diagnostics', icon: Activity }] : []),
+    ...(auth.canManageSettings ? [{ label: 'Settings', href: '/settings', icon: Settings2, permission: 'canManageSettings' as const }] : []),
+  ];
+  const nav = [...primaryNav, ...visibleWorkNav, ...governanceNav, ...labsNav];
 
   const pendingApprovals = Array.isArray(approvalsQuery.data) ? approvalsQuery.data : [];
   const pendingAiApprovals = (aiApprovalsQuery.data?.items ?? []).filter(a => a.status === 'pending');
@@ -399,8 +405,8 @@ function AppFrame() {
         </div>
         <div className="mt-6 flex-1 overflow-y-auto px-3">
           <div className="mb-2 mt-6 px-3 text-[10px] font-bold uppercase tracking-[.16em] text-stone-400">People operations</div>{renderNav(visibleWorkNav)}
-          <div className="mb-2 mt-6 px-3 text-[10px] font-bold uppercase tracking-[.16em] text-stone-400">Workforce ERP &amp; Relations</div>{renderNav(workforceErpNav)}
-          <div className="mb-2 mt-6 px-3 text-[10px] font-bold uppercase tracking-[.16em] text-stone-400">Governance</div>{renderNav(nav.slice(primaryNav.length + visibleWorkNav.length + workforceErpNav.length))}
+          <div className="mb-2 mt-6 px-3 text-[10px] font-bold uppercase tracking-[.16em] text-stone-400">Governance</div>{renderNav(governanceNav)}
+          <div className="mb-2 mt-6 px-3 text-[10px] font-bold uppercase tracking-[.16em] text-stone-400">Labs &amp; Preview</div>{renderNav(labsNav)}
         </div>
         <div className="border-t border-stone-100 p-3">
           <div className="mb-2 grid grid-cols-3 gap-1">
@@ -1522,12 +1528,14 @@ function PhasePage({ title }: { title: string }) {
   return <div><PageHeading eyebrow="People operations / Planned module" title={title} description="This area is part of the PeopleOS navigation, but is not yet configured for operational use." />
     <section className="surface relative overflow-hidden p-6 md:p-9" data-testid={`section-phase-${title.toLowerCase().replaceAll(/[^a-z0-9]+/g,'-')}`}>
       <div className="absolute right-0 top-0 h-40 w-40 -translate-y-1/3 translate-x-1/3 rounded-full border border-[#e9ded4]" /><div className="absolute right-8 top-8 h-20 w-20 rounded-full border border-[#e9ded4]" />
-      <div className="relative max-w-xl"><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#f6eee7] text-[#a3543c]"><Command size={19} /></div><p className="mt-5 text-[10px] font-bold uppercase tracking-[.16em] text-[#bd2725]">Phase not configured</p><h2 className="mt-2 font-display text-2xl font-semibold text-stone-900">{title} is not yet available</h2><p className="mt-2 text-sm leading-6 text-stone-500">No records or actions are presented here. This phase will become operational once its approved PeopleOS service and workflow are configured.</p><div className="mt-5 inline-flex items-center gap-2 rounded-lg bg-stone-100 px-3 py-2 text-[11px] font-semibold text-stone-500" data-testid="status-module-not-configured"><Clock3 size={14} /> Not configured</div></div>
+      <div className="relative max-w-xl"><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#f6eee7] text-[#a3543c]"><Command size={19} /></div><p className="mt-5 text-[10px] font-bold uppercase tracking-[.16em] text-[#bd2725]">Module Not Yet Enabled</p><h2 className="mt-2 font-display text-2xl font-semibold text-stone-900">{title} is not yet available</h2><p className="mt-2 text-sm leading-6 text-stone-500">No records or actions are presented here. This module will become operational once its approved PeopleOS service and workflow are configured.</p><div className="mt-5 inline-flex items-center gap-2 rounded-lg bg-stone-100 px-3 py-2 text-[11px] font-semibold text-stone-500" data-testid="status-module-not-configured"><Clock3 size={14} /> Not configured</div></div>
     </section>
   </div>;
 }
 
-function DemoAccessPage() {
+const staticDemoPasscode = import.meta.env.VITE_DEMO_PASSCODE as string | undefined;
+
+function DemoAccessPage({ onUnlocked }: { onUnlocked?: () => void }) {
   const [, setLocation] = useLocation();
   const [passcode, setPasscode] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -1538,7 +1546,14 @@ function DemoAccessPage() {
     setError(null);
     setSubmitting(true);
     try {
+      if (staticDemoPasscode && passcode !== staticDemoPasscode) {
+        throw new Error('Invalid demo access passcode.');
+      }
       await apiPost('/api/demo-access', { passcode });
+      try {
+        sessionStorage.setItem('rekker_demo_unlocked', '1');
+      } catch {}
+      onUnlocked?.();
       setLocation('/overview');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Invalid demo passcode.');
@@ -1575,9 +1590,22 @@ function RoutedBoundary({ children }: { children: ReactNode }) {
   return <ErrorBoundary resetKey={location}>{children}</ErrorBoundary>;
 }
 function RouterContents() {
+  const [staticUnlocked, setStaticUnlocked] = useState(() => {
+    if (!staticDemoPasscode) return true;
+    try {
+      return sessionStorage.getItem('rekker_demo_unlocked') === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  if (staticDemoPasscode && !staticUnlocked) {
+    return <DemoAccessPage onUnlocked={() => setStaticUnlocked(true)} />;
+  }
+
   return <RoutedBoundary><Switch>
     <Route path="/" component={AppHomeRedirect} />
-    <Route path="/access" component={DemoAccessPage} />
+    <Route path="/access">{() => <DemoAccessPage onUnlocked={() => setStaticUnlocked(true)} />}</Route>
     <Route path="/sign-in/*?" component={SignInPage} />
     <Route path="/sign-up/*?" component={SignUpPage} />
     <Route component={ProtectedRouter} />

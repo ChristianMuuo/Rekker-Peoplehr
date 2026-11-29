@@ -38,6 +38,14 @@ function fbYtdMonthNames(): string[] {
   const d = new Date(utc + FB_NAIROBI_OFFSET_MS);
   return FB_MONTH_NAMES.slice(0, d.getMonth() + 1);
 }
+function fbShortMonth(deltaMonths: number): string {
+  const now = new Date();
+  const utc = now.getTime() + now.getTimezoneOffset() * 60_000;
+  const d = new Date(utc + FB_NAIROBI_OFFSET_MS);
+  d.setDate(1);
+  d.setMonth(d.getMonth() + deltaMonths);
+  return FB_MONTH_NAMES[d.getMonth()]!.slice(0, 3);
+}
 function fbBusinessDays(start: string, end: string): number {
   const cur = new Date(`${start}T00:00:00Z`);
   const fin = new Date(`${end}T00:00:00Z`);
@@ -167,8 +175,8 @@ const DEFAULT_EXPENSES: Array<{
   decidedAt: string | null;
   createdAt: string;
 }> = [
-  { id: 'exp-001', employeeId: '10000000-0000-4000-8000-000000000003', employeeName: 'Juma Omondi', title: 'Nakuru Cold-Chain Distributor Audit Travel & Fuel', category: 'Travel & Fleet', amountKes: 14800, incurredDate: '2026-03-04', receiptReference: 'KRA-ETR-991827', notes: 'Overnight route audit across Nakuru & Naivasha hubs.', status: 'pending', approverUserId: null, decisionComment: null, decidedAt: null, createdAt: '2026-03-04T15:10:00Z' },
-  { id: 'exp-002', employeeId: '10000000-0000-4000-8000-000000000005', employeeName: 'Brenda Mutheu', title: 'Trade Activation POS Display Print Materials', category: 'Commercial Marketing', amountKes: 28500, incurredDate: '2026-02-27', receiptReference: 'INV-2026-441', notes: 'Westlands launch kits.', status: 'approved', approverUserId: 'user_demo_admin_01', decisionComment: 'Approved within budget.', decidedAt: '2026-02-28T10:20:00Z', createdAt: '2026-02-27T11:00:00Z' },
+  { id: 'exp-001', employeeId: '10000000-0000-4000-8000-000000000003', employeeName: 'Juma Omondi', title: 'Nakuru Cold-Chain Distributor Audit Travel & Fuel', category: 'Travel & Fleet', amountKes: 14800, incurredDate: fbDate(-3), receiptReference: 'KRA-ETR-991827', notes: 'Overnight route audit across Nakuru & Naivasha hubs.', status: 'pending', approverUserId: null, decisionComment: null, decidedAt: null, createdAt: fbDateTime(-3, '15:10:00') },
+  { id: 'exp-002', employeeId: '10000000-0000-4000-8000-000000000005', employeeName: 'Brenda Mutheu', title: 'Trade Activation POS Display Print Materials', category: 'Commercial Marketing', amountKes: 28500, incurredDate: fbDate(-12), receiptReference: 'INV-2026-441', notes: 'Westlands launch kits.', status: 'approved', approverUserId: 'user_demo_admin_01', decisionComment: 'Approved within budget.', decidedAt: fbDateTime(-11, '10:20:00'), createdAt: fbDateTime(-12, '11:00:00') },
 ];
 
 const DEFAULT_ASSETS: Array<{
@@ -204,9 +212,9 @@ const DEFAULT_ONBOARDING_TASKS: Array<{
   { id: 'task-01', employeeId: '10000000-0000-4000-8000-000000000008', employeeName: 'Faith Chebet', workflowType: 'onboarding', title: 'Collect & Verify KRA PIN, NSSF & SHIF Numbers', category: 'Compliance', dueDate: '2026-01-20', completed: true },
   { id: 'task-02', employeeId: '10000000-0000-4000-8000-000000000008', employeeName: 'Faith Chebet', workflowType: 'onboarding', title: 'Sign Employment Act §10 Contract & ODPC Privacy Notice', category: 'Compliance', dueDate: '2026-01-22', completed: true },
   { id: 'task-03', employeeId: '10000000-0000-4000-8000-000000000008', employeeName: 'Faith Chebet', workflowType: 'onboarding', title: 'Provision Corporate Laptop, Email & ERP Access', category: 'IT & Assets', dueDate: '2026-01-25', completed: true },
-  { id: 'task-06', employeeId: '10000000-0000-4000-8000-000000000008', employeeName: 'Faith Chebet', workflowType: 'onboarding', title: 'Final 90-Day Probation Assessment & Confirmation Signoff', category: 'HR & Benefits', dueDate: '2026-04-15', completed: false },
-  { id: 'task-07', employeeId: '10000000-0000-4000-8000-000000000006', employeeName: 'Brian Kiprotich', workflowType: 'offboarding', title: 'Fixed-Term Contract Renewal or Exit Decision Review', category: 'Compliance', dueDate: '2026-04-15', completed: false },
-  { id: 'task-08', employeeId: '10000000-0000-4000-8000-000000000006', employeeName: 'Brian Kiprotich', workflowType: 'offboarding', title: 'Asset Clearance: Recover MacBook Pro (REK-IT-058)', category: 'IT & Assets', dueDate: '2026-04-30', completed: false },
+  { id: 'task-06', employeeId: '10000000-0000-4000-8000-000000000008', employeeName: 'Faith Chebet', workflowType: 'onboarding', title: 'Final 90-Day Probation Assessment & Confirmation Signoff', category: 'HR & Benefits', dueDate: fbDate(20), completed: false },
+  { id: 'task-07', employeeId: '10000000-0000-4000-8000-000000000006', employeeName: 'Brian Kiprotich', workflowType: 'offboarding', title: 'Fixed-Term Contract Renewal or Exit Decision Review', category: 'Compliance', dueDate: fbDate(20), completed: false },
+  { id: 'task-08', employeeId: '10000000-0000-4000-8000-000000000006', employeeName: 'Brian Kiprotich', workflowType: 'offboarding', title: 'Asset Clearance: Recover MacBook Pro (REK-IT-058)', category: 'IT & Assets', dueDate: fbDate(35), completed: false },
 ];
 
 const DEFAULT_STATUTORY_CONFIGS = [
@@ -251,7 +259,7 @@ const DEFAULT_STATUTORY_CONFIGS = [
 ];
 
 const FALLBACK_HR_CASES: Array<any> = [
-  { id: 'hrc-001', caseNumber: 'HRC-2026-001', category: 'workplace_query', severity: 'low', title: 'Fixed-Term Contract Renewal Clarification', description: 'Review timeline and statutory gratuity query ahead of 30 April contract end.', confidentialNotes: 'HR Director noted positive KPI attainment; renewal addendum drafted.', status: 'investigating', resolutionSummary: null, createdAt: '2026-03-01T09:30:00Z' },
+  { id: 'hrc-001', caseNumber: 'HRC-DEMO-001', category: 'workplace_query', severity: 'low', title: 'Fixed-Term Contract Renewal Clarification', description: `Review timeline and statutory gratuity query ahead of ${fbDate(35)} contract end.`, confidentialNotes: 'HR Director noted positive KPI attainment; renewal addendum drafted.', status: 'investigating', resolutionSummary: null, createdAt: fbDateTime(-10, '09:30:00') },
 ];
 const FALLBACK_WF_RULES: Array<any> = [
   { id: 'wf-leave-01', domain: 'leave', name: 'Department Manager + HR Signoff', approvalLevels: 2, slaHours: 24, requiredApproverRoles: ['department_manager', 'hr_manager'], isActive: true },
@@ -273,7 +281,7 @@ const FALLBACK_CERTIFICATIONS: Array<any> = [
   { id: 'cert-001', employeeId: '10000000-0000-4000-8000-000000000001', employeeName: 'Achieng Odhiambo', category: 'production_safety', competencyType: 'Chemical Safety & Hazardous Materials Protocol', equipmentType: null, issuingOrg: 'OSHA Kenya Directorate', certificateNumber: 'DOSHS-HAZ-2024-882', issueDate: '2024-01-15', expiryDate: '2027-01-15', verificationStatus: 'verified' },
   { id: 'cert-002', employeeId: '10000000-0000-4000-8000-000000000002', employeeName: 'Mwangi Kariuki', category: 'equipment_operation', competencyType: 'Counterbalance Forklift (Class I/IV)', equipmentType: 'Counterbalance Forklift', issuingOrg: 'Toyota Forklift Training Academy', certificateNumber: 'TFT-FL-2023-1049', issueDate: '2023-08-20', expiryDate: '2026-08-20', verificationStatus: 'verified' },
   { id: 'cert-003', employeeId: '10000000-0000-4000-8000-000000000004', employeeName: 'Wanjiku Kimani', category: 'equipment_operation', competencyType: 'High-Bay Reach Truck (Class II)', equipmentType: 'High-Bay Reach Truck', issuingOrg: 'Chartered Logistics Institute', certificateNumber: 'CLI-RT-2023-0941', issueDate: '2023-04-05', expiryDate: '2026-04-05', verificationStatus: 'verified' },
-  { id: 'cert-004', employeeId: '10000000-0000-4000-8000-000000000003', employeeName: 'Juma Omondi', category: 'driving_license', competencyType: 'BCE Commercial Heavy Articulated', equipmentType: null, issuingOrg: 'National Transport and Safety Authority (NTSA)', certificateNumber: 'DL-KE-881204', issueDate: '2023-03-29', expiryDate: '2026-03-29', verificationStatus: 'verified' },
+  { id: 'cert-004', employeeId: '10000000-0000-4000-8000-000000000003', employeeName: 'Juma Omondi', category: 'driving_license', competencyType: 'BCE Commercial Heavy Articulated', equipmentType: null, issuingOrg: 'National Transport and Safety Authority (NTSA)', certificateNumber: 'DL-KE-881204', issueDate: fbDate(-1070), expiryDate: fbDate(23), verificationStatus: 'verified' },
   { id: 'cert-005', employeeId: '10000000-0000-4000-8000-000000000010', employeeName: 'Mercy Chepngetich', category: 'production_safety', competencyType: 'GMP Cleanroom Protocol', equipmentType: null, issuingOrg: 'Kenya Bureau of Standards (KEBS)', certificateNumber: 'KEBS-GMP-2024-551', issueDate: '2024-02-10', expiryDate: '2027-02-10', verificationStatus: 'verified' },
 ];
 
@@ -384,7 +392,7 @@ export function handleFallbackApi(url: string, method: string = 'GET', body?: an
     };
   }
   if (path === '/api/workforce-erp/drivers') {
-    return { items: [{ employeeId: '10000000-0000-4000-8000-000000000003', driverName: 'Juma Omondi', licenseNumber: 'DL-KE-881204', licenseClass: 'BCE Commercial Heavy', licenseExpiry: '2026-03-29', psvOrSafetyCertExpiry: '2026-04-12', assignedVehicle: 'KDM 482L · Box Truck', routeCorridor: 'Nairobi -> Nakuru', daysRemaining: 23, alertLevel: 'expiring_soon' }], alertsCount: 1 };
+    return { items: [{ employeeId: '10000000-0000-4000-8000-000000000003', driverName: 'Juma Omondi', licenseNumber: 'DL-KE-881204', licenseClass: 'BCE Commercial Heavy', licenseExpiry: fbDate(23), psvOrSafetyCertExpiry: fbDate(37), assignedVehicle: 'KDM 482L · Box Truck', routeCorridor: 'Nairobi -> Nakuru', daysRemaining: 23, alertLevel: 'expiring_soon' }], alertsCount: 1 };
   }
   if (path === '/api/workforce-erp/production/replacements') {
     return { missingCoverageEmployees: [{ employeeId: '10000000-0000-4000-8000-000000000004', name: 'Wanjiku Kimani', departmentName: 'Logistics & Distribution' }], qualifiedReplacements: [{ employeeId: '10000000-0000-4000-8000-000000000002', name: 'Mwangi Kariuki', departmentName: 'Formulation & Filling', jobTitle: 'Lead Formulation & Quality Chemist', safetyCleared: true, readinessNote: 'Direct Production Line Certified' }] };
@@ -667,19 +675,19 @@ export function handleFallbackApi(url: string, method: string = 'GET', body?: an
         description: d.description,
       })),
       monthlyHeadcount: [
-        { month: 'Oct', headcount: 8 },
-        { month: 'Nov', headcount: 8 },
-        { month: 'Dec', headcount: 9 },
-        { month: 'Jan', headcount: 9 },
-        { month: 'Feb', headcount: 10 },
-        { month: 'Mar', headcount: totalHeadcount },
+        { month: fbShortMonth(-5), headcount: Math.max(1, totalHeadcount - 2) },
+        { month: fbShortMonth(-4), headcount: Math.max(1, totalHeadcount - 2) },
+        { month: fbShortMonth(-3), headcount: Math.max(1, totalHeadcount - 1) },
+        { month: fbShortMonth(-2), headcount: Math.max(1, totalHeadcount - 1) },
+        { month: fbShortMonth(-1), headcount: totalHeadcount },
+        { month: fbShortMonth(0), headcount: totalHeadcount },
       ],
       priorities: [
         {
           id: 'prio-01',
           category: 'approval' as const,
           title: 'KRA Monthly PAYE & Housing Levy Filing Due',
-          description: 'Statutory returns for March 2026 must be validated and filed before the 9th on KRA iTax portal.',
+          description: `Statutory returns for ${fbMonthLabel(0)} must be validated and filed before the 9th on KRA iTax portal.`,
           source: 'Payroll Engine',
           href: '/payroll',
         },
@@ -687,7 +695,7 @@ export function handleFallbackApi(url: string, method: string = 'GET', body?: an
           id: 'prio-02',
           category: 'milestone' as const,
           title: '1 Fixed-term Contract Approaching Expiry',
-          description: 'Brian Kiprotich (Digital Specialist) contract ends on 2026-04-30. Review renewal decision.',
+          description: `Brian Kiprotich (Digital Specialist) contract ends on ${fbDate(35)}. Review renewal decision.`,
           source: 'Workforce Records',
           href: '/people',
         },
@@ -695,7 +703,7 @@ export function handleFallbackApi(url: string, method: string = 'GET', body?: an
           id: 'prio-03',
           category: 'milestone' as const,
           title: '1 Employee Ready for 90-Day Probation Assessment',
-          description: 'Faith Chebet completes 90-day probation on 2026-04-15. Schedule manager performance signoff.',
+          description: `Faith Chebet completes 90-day probation on ${fbDate(20)}. Schedule manager performance signoff.`,
           source: 'People Operations',
           href: '/people',
         },
@@ -1415,7 +1423,7 @@ const FALLBACK_PAYROLL_RUNS: Array<any> = [
   if (path === '/api/recruitment/interviews') {
     return {
       items: [
-        { id: 'int_01', candidateName: "Peter Ndung'u", jobTitle: 'Senior Formulation & Production Chemist', interviewerName: 'Achieng Odhiambo', scheduledAt: '2026-03-12T10:00:00Z', mode: 'onsite', status: 'completed', overallRating: 4.5, feedbackSummary: 'Strong SCADA/PLC and formulation safety record.' },
+        { id: 'int_01', candidateName: "Peter Ndung'u", jobTitle: 'Senior Formulation & Production Chemist', interviewerName: 'Achieng Odhiambo', scheduledAt: fbDateTime(-5, '10:00:00'), mode: 'onsite', status: 'completed', overallRating: 4.5, feedbackSummary: 'Strong SCADA/PLC and formulation safety record.' },
       ],
       total: 1,
     };
@@ -1444,7 +1452,7 @@ const FALLBACK_PAYROLL_RUNS: Array<any> = [
   if (path === '/api/attendance/corrections') {
     return {
       items: [
-        { id: 'corr_01', employeeName: 'Juma Omondi', date: '2026-03-06', requestedClockIn: '08:30', requestedClockOut: '17:05', reason: 'Gate biometric scanner delay at Nairobi Central Hub.', status: 'pending' },
+        { id: 'corr_01', employeeName: 'Juma Omondi', date: fbDate(-2), requestedClockIn: '08:30', requestedClockOut: '17:05', reason: 'Gate biometric scanner delay at Nairobi Central Hub.', status: 'pending' },
       ],
       total: 1,
     };

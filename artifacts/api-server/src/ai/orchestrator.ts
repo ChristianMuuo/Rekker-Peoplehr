@@ -7,6 +7,7 @@ import {
   type MembershipRecord,
 } from "@workspace/db";
 import { invokeLlmWithRetry } from "./llmClient";
+import { demoMonthLabel } from "../lib/demoDateOffset";
 import {
   enqueueAiApprovalProposal,
   executeScopedTool,
@@ -285,7 +286,7 @@ function detectHighImpactProposal(query: string): {
       targetType: "payroll_run",
       targetId: "run_2026_03",
       riskLevel: "critical",
-      payload: { period: "March 2026", channel: "mpesa_b2c" },
+      payload: { period: demoMonthLabel(0), channel: "mpesa_b2c" },
     };
   }
   if (lower.includes("terminate") || lower.includes("dismiss")) {

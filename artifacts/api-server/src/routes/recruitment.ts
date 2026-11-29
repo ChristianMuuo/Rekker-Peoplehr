@@ -8,6 +8,7 @@ import {
   jobRequisitionsTable,
 } from "@workspace/db";
 import { recordAuditEvent } from "../lib/auditService";
+import { demoDate, demoDateTime } from "../lib/demoDateOffset";
 import { runPythonMlTask } from "../lib/mlBridge";
 import { sanitizeText } from "../lib/security";
 import {
@@ -143,7 +144,7 @@ export let CANDIDATES = [
     matchScore: 90,
     skillsSummary:
       "Formulation microbiology, emulsion stability control, KEBS compliance audits and SCADA PLC maintenance.",
-    appliedDate: "2026-02-24",
+    appliedDate: demoDate(-18),
   },
 ];
 
@@ -156,7 +157,7 @@ let INTERVIEWS = [
     requisitionId: "req_01",
     jobTitle: "Senior Formulation & Production Chemist",
     interviewerName: "Achieng Odhiambo",
-    scheduledAt: "2026-03-12T10:00:00Z",
+    scheduledAt: demoDateTime(-5, "10:00:00"),
     mode: "onsite",
     status: "completed",
     scorecard: {

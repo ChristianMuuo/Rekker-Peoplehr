@@ -40,4 +40,20 @@ test.describe("Rekker PeopleOS End-to-End Acceptance", () => {
     await expect(page.getByText("HR_CASE_OFFICER_FULL")).toHaveCount(0);
     await expect(page.getByText("HR Case Officer (Full Confidential Access)")).toBeVisible();
   });
+
+  test("Truth labels: Workforce ERP shows Preview Module badge and Labs sidebar section renders", async ({ page }) => {
+    await page.goto("/workforce-erp");
+    await expect(page.getByTestId("badge-workforce-erp-preview")).toContainText("Preview Module");
+    await expect(page.getByText("Phase 4 · Enterprise ERP")).toHaveCount(0);
+  });
+
+  test("First-party Argon2id email/password login signs in and loads authenticated workspace", async ({ page }) => {
+    await page.goto("/sign-in");
+    await expect(page.getByTestId("form-first-party-login")).toBeVisible();
+    await page.getByTestId("input-login-email").fill("demo.hradmin@rekker-demo.invalid");
+    await page.getByTestId("input-login-password").fill("RekkerDemo!2026");
+    await page.getByTestId("button-login-submit").click();
+    await page.waitForURL("**/overview");
+    await expect(page.getByTestId("text-auth-display-name")).toBeVisible();
+  });
 });

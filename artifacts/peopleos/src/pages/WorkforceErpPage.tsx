@@ -328,17 +328,20 @@ export function WorkforceErpPage() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <div className="flex items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#C71D1D]">
-              <Factory size={12} /> Phase 4 · Enterprise ERP
+            <span
+              className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-800"
+              data-testid="badge-workforce-erp-preview"
+            >
+              <Factory size={12} /> Workforce ERP · Preview Module
             </span>
-            <span className="text-xs text-stone-400">Operational Scheduling &amp; Governance</span>
+            <span className="text-xs text-stone-400">Operational Scheduling &amp; Adapter Sandbox</span>
           </div>
           <h1 className="mt-1 font-display text-3xl font-bold tracking-tight text-stone-900">
             Workforce ERP Operations
           </h1>
           <p className="mt-1 max-w-3xl text-xs text-stone-500">
-            Real-time synchronization between Employee Master records, Leave availability, Manufacturing lines,
-            Warehouse equipment authorizations, Distribution fleet licenses, Sales territories, and External adapters.
+            Preview workspace linking Employee Master records, leave availability, manufacturing lines, warehouse
+            equipment certifications, and external adapter stubs (runs in sandbox mode unless live ERP/PostgreSQL connectors are configured).
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">

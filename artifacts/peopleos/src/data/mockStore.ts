@@ -13,6 +13,12 @@ function mockCurrentPeriod(): string {
   const d = new Date(Date.now() + 3 * 60 * 60 * 1000);
   return d.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
+function mockShortMonthLabel(deltaMonths: number): string {
+  const d = new Date(Date.now() + 3 * 60 * 60 * 1000);
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + deltaMonths);
+  return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
 
 export interface Department {
   id: string;
@@ -447,7 +453,7 @@ const INITIAL_EMPLOYEES: Employee[] = [
     allowances: 10000,
     startDate: '2024-02-01',
     probationEndDate: null,
-    contractEndDate: '2026-04-30',
+    contractEndDate: mockDate(35),
     emergencyContact: { name: 'Demo Emergency Contact 06', relationship: 'Spouse', phone: '+254 700 000 106' },
     skills: ['Content Production', 'Performance Marketing', 'SEO', 'Influencer Management'],
   },
@@ -497,8 +503,8 @@ const INITIAL_EMPLOYEES: Employee[] = [
     status: 'probation',
     baseSalary: 135000,
     allowances: 10000,
-    startDate: '2026-01-15',
-    probationEndDate: '2026-04-15',
+    startDate: mockDate(-70),
+    probationEndDate: mockDate(20),
     contractEndDate: null,
     emergencyContact: { name: 'Demo Emergency Contact 08', relationship: 'Father', phone: '+254 700 000 108' },
     skills: ['Recruitment', 'Onboarding Experience', 'Employer Branding', 'Employee Engagement'],
@@ -865,7 +871,7 @@ const INITIAL_GOALS: Goal[] = [
     title: 'Complete 30-60-90 Day Onboarding SLA Index for 100% of New Hires',
     description: 'Ensure all recruits receive digital asset handovers, compliance briefings and manager 30-day reviews within target.',
     category: 'Operational',
-    targetDate: '2026-04-15',
+    targetDate: mockDate(20),
     progress: 90,
     status: 'in_progress',
   },
@@ -1188,12 +1194,12 @@ class PeopleOsStore {
     }).length;
 
     const monthlyHeadcount = [
-      { month: 'Oct 2025', count: 8 },
-      { month: 'Nov 2025', count: 8 },
-      { month: 'Dec 2025', count: 9 },
-      { month: 'Jan 2026', count: 9 },
-      { month: 'Feb 2026', count: 10 },
-      { month: 'Mar 2026', count: totalHeadcount },
+      { month: mockShortMonthLabel(-5), count: Math.max(1, totalHeadcount - 2) },
+      { month: mockShortMonthLabel(-4), count: Math.max(1, totalHeadcount - 2) },
+      { month: mockShortMonthLabel(-3), count: Math.max(1, totalHeadcount - 1) },
+      { month: mockShortMonthLabel(-2), count: Math.max(1, totalHeadcount - 1) },
+      { month: mockShortMonthLabel(-1), count: totalHeadcount },
+      { month: mockShortMonthLabel(0), count: totalHeadcount },
     ];
 
     const departmentHeadcount = this.departments.map(d => ({
@@ -1216,14 +1222,14 @@ class PeopleOsStore {
         id: 'prio_02',
         category: 'CONTRACT_EXPIRY',
         title: `${expiringContracts} Fixed-term Contract Approaching Expiry`,
-        description: 'Brian Kiprotich (Digital Specialist) contract ends on 2026-04-30. Review renewal decision.',
+        description: `Brian Kiprotich (Digital Specialist) contract ends on ${mockDate(35)}. Review renewal decision.`,
         source: 'Workforce Records',
       },
       {
         id: 'prio_03',
         category: 'PROBATION_REVIEW',
         title: `${probationHeadcount} Employee Ready for 90-Day Probation Assessment`,
-        description: 'Faith Chebet completes 90-day probation on 2026-04-15. Schedule manager performance signoff.',
+        description: `Faith Chebet completes 90-day probation on ${mockDate(20)}. Schedule manager performance signoff.`,
         source: 'People Operations',
       },
       {

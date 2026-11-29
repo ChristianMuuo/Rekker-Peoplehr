@@ -1622,18 +1622,19 @@ router.get("/security/status", async (req, res): Promise<void> => {
 
 router.get(["/agents/status", "/agent-provider/status"], (_req, res): void => {
   const configured = Boolean(process.env.OPENAI_API_KEY);
+  const mlConfigured = Boolean(process.env.ML_ENGINE_URL);
   res.json(
     GetAgentProviderStatusResponse.parse({
-      configured: true,
+      configured,
       provider: configured
-        ? "OpenAI + Rekker 10-Agent Orchestrator"
-        : "Rekker 10-Agent Deterministic Core",
+        ? "OpenAI + Rekker Deterministic Tool Router"
+        : "Rule-Based Intent Router (LLM & Vector RAG Not Configured)",
       model: configured
         ? (process.env.PEOPLEOS_OPENAI_MODEL ?? "gpt-4o-mini")
-        : "tool-grounded-synthesizer-v2",
+        : "deterministic-rule-router",
       message: configured
-        ? "OpenAI integration and 10-Agent StateGraph Supervisor with RAG + Python ML tools are active."
-        : "10-Agent StateGraph Supervisor, RAG policy engine, and Python Scikit-learn/XGBoost ML tools are active. Add OPENAI_API_KEY in Secrets to enable generative LLM synthesis.",
+        ? `OpenAI generative synthesis active${mlConfigured ? " with external Python ML service." : " (Python ML service external URL not configured; deterministic checks only)."}`
+        : "Concept Preview: uses rule-based intent routing and local statutory policy lookup. Set OPENAI_API_KEY and ML_ENGINE_URL to enable live generative AI and external ML inference.",
     }),
   );
 });
