@@ -5,7 +5,7 @@ import {
   ListAuditEventsResponse,
 } from "@workspace/api-zod";
 import { auditEventsTable, db } from "@workspace/db";
-import { listDemoAuditEvents } from "../lib/auditService";
+import { listDemoAuditEvents, verifyAuditHashChain } from "../lib/auditService";
 import {
   MODULE_PERMISSION_MATRIX,
   requireRoles,
@@ -13,6 +13,13 @@ import {
 
 const router: IRouter = Router();
 const auditRoles = MODULE_PERMISSION_MATRIX.auditTrail.readRoles;
+
+router.get("/audit-events/verify-chain", async (req, res): Promise<void> => {
+  const membership = await requireRoles(req, res, auditRoles);
+  if (!membership) return;
+  const result = await verifyAuditHashChain(membership.organizationId);
+  res.json(result);
+});
 
 router.get("/audit-events", async (req, res): Promise<void> => {
   const query = ListAuditEventsQueryParams.safeParse(req.query);

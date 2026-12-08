@@ -351,9 +351,13 @@ export const payrollRunsTable = pgTable(
     totalSha: integer("total_sha").notNull().default(0),
     totalHousingLevy: integer("total_housing_levy").notNull().default(0),
     status: text("status").notNull().default("draft"),
+    statutoryConfigId: text("statutory_config_id"),
+    statutoryConfigName: text("statutory_config_name"),
+    statutoryConfigSnapshotJson: text("statutory_config_snapshot_json"),
     createdByUserId: text("created_by_user_id"),
     approvedByUserId: text("approved_by_user_id"),
     approvedAt: timestamp("approved_at", { withTimezone: true }),
+    disbursedAt: timestamp("disbursed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -605,6 +609,11 @@ export const expensesTable = pgTable(
     approverUserId: text("approver_user_id"),
     decisionComment: text("decision_comment"),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
+    paymentReference: text("payment_reference"),
+    paymentChannel: text("payment_channel"),
+    paidByUserId: text("paid_by_user_id"),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    receiptAttachmentJson: text("receipt_attachment_json"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -696,11 +705,17 @@ export const payrollDisbursementsTable = pgTable(
     amountKes: integer("amount_kes").notNull(),
     providerMode: text("provider_mode").notNull().default("SANDBOX_SIMULATION"),
     transactionReference: text("transaction_reference").notNull(),
+    originatorConversationId: text("originator_conversation_id"),
+    conversationId: text("conversation_id"),
+    callbackResultCode: text("callback_result_code"),
+    callbackResultDesc: text("callback_result_desc"),
     status: text("status").notNull().default("queued"),
     initiatedByUserId: text("initiated_by_user_id").notNull(),
     initiatedAt: timestamp("initiated_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    retryCount: integer("retry_count").notNull().default(0),
   },
   (table) => [
     index("peopleos_disb_org_run_idx").on(

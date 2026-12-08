@@ -1,4 +1,4 @@
-name: PeopleOS Phase 1 Enterprise CI
+name: PeopleOS Enterprise CI
 
 on:
   push:
@@ -13,8 +13,8 @@ on:
       - main
 
 jobs:
-  verify-monorepo:
-    name: TypeScript, Security & Regression Tests, Production Build
+  verify-lint-and-typecheck:
+    name: Lint & TypeScript Strict Checks
     runs-on: ubuntu-latest
 
     steps:
@@ -35,8 +35,36 @@ jobs:
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Run ESLint
+        run: pnpm run lint
+
       - name: Run full TypeScript strict checks
         run: pnpm run typecheck
+
+  verify-api-and-security-tests:
+    name: API, Security, Payroll & PGlite Regression Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify Argon2id native binding on Node 22
+        run: node --input-type=module -e "import('@node-rs/argon2').then(async ({ hash, verify }) => { const h = await hash('RekkerVerify!2026'); const ok = await verify(h, 'RekkerVerify!2026'); if (!ok) process.exit(1); console.log('Argon2id verified:', h.slice(0, 18)); })"
 
       - name: Run API server security, payroll & HRMS regression tests
         env:
@@ -44,11 +72,71 @@ jobs:
           PEOPLEOS_AUTH_MODE: demo
         run: pnpm run test
 
+  verify-production-builds:
+    name: Build Production Frontend & API Bundles
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
       - name: Build production frontend bundle
         run: pnpm --filter "@workspace/peopleos" run build
 
       - name: Build production API bundle & libs
         run: pnpm run build
+
+      - name: Verify built API server artifacts exist
+        run: test -s artifacts/api-server/dist/index.mjs && test -s artifacts/peopleos/dist/public/index.html
+
+  verify-postgres-migrations:
+    name: PostgreSQL 16 Sequential Migration Validation
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: peopleos
+          POSTGRES_PASSWORD: peopleos_ci_password
+          POSTGRES_DB: peopleos_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install postgresql-client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Apply all SQL migrations sequentially to clean PostgreSQL 16
+        env:
+          PGPASSWORD: peopleos_ci_password
+        run: |
+          for file in $(ls -1 lib/db/migrations/*.sql | sort); do
+            echo "Applying $file..."
+            psql -h 127.0.0.1 -U peopleos -d peopleos_ci -v ON_ERROR_STOP=1 -f "$file"
+          done
+          psql -h 127.0.0.1 -U peopleos -d peopleos_ci -c "\dt"
 
   verify-python-ml:
     name: Python ML Engine Tests & Validation

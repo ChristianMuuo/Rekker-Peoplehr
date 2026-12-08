@@ -3,6 +3,7 @@ import { and, desc, eq, or } from "drizzle-orm";
 import { Router, type IRouter, type Request, type Response } from "express";
 import {
   db,
+  departmentsTable,
   employeesTable,
   payrollDisbursementsTable,
   payrollItemsTable,
@@ -21,12 +22,15 @@ import {
   createDefaultStatutoryConfigs,
   getActiveStatutoryConfig,
   listStatutoryConfigs,
+  resolvePayrollPeriodIsoDate,
   saveStatutoryConfig,
   type StatutoryRuleConfig,
 } from "../lib/kenyaPayrollEngine";
 import {
+  derivePayrollRunStatusFromDisbursements,
   initiateMpesaSalaryPayout,
   isMpesaLiveConfigured,
+  type MpesaDisbursementResult,
 } from "../lib/mpesaService";
 import { maskKraPin } from "../lib/security";
 import {
@@ -101,7 +105,7 @@ const DEMO_COMPENSATION_BY_EMP: Record<string, DemoSalaryProfile> = {
   "10000000-0000-4000-8000-000000000010": { employeeId: "10000000-0000-4000-8000-000000000010", baseSalary: 88000, allowances: 7000, kraPin: "DEMO-PIN-110", departmentName: "Formulation & Filling" },
 };
 
-interface DemoPayrollRun {
+export interface DemoPayrollRun {
   id: string;
   organizationId: string;
   period: string;
@@ -112,14 +116,42 @@ interface DemoPayrollRun {
   totalSha: number;
   totalHousingLevy: number;
   status: string;
+  statutoryConfigId: string | null;
+  statutoryConfigName: string | null;
+  statutoryConfigSnapshotJson: string | null;
   approvedBy: string | null;
   approvedAt: string | null;
+  disbursedAt: string | null;
   createdByUserId: string | null;
   isDemo: boolean;
 }
 
-const DEMO_PAYROLL_RUNS: DemoPayrollRun[] = [];
-const DEMO_DISBURSEMENTS: any[] = [];
+export interface DemoDisbursementRecord extends MpesaDisbursementResult {
+  id: string;
+  payrollRunId: string;
+  organizationId: string;
+  initiatedByUserId: string;
+  initiatedAt: string;
+  completedAt: string | null;
+  callbackResultCode: string | null;
+  callbackResultDesc: string | null;
+  retryCount: number;
+}
+
+export const DEMO_PAYROLL_RUNS: DemoPayrollRun[] = [];
+export const DEMO_DISBURSEMENTS: DemoDisbursementRecord[] = [];
+
+function resolveRunHistoricalConfig(
+  snapshotJson: string | null | undefined,
+  fallbackCfg: StatutoryRuleConfig,
+): StatutoryRuleConfig {
+  if (!snapshotJson) return fallbackCfg;
+  try {
+    return JSON.parse(snapshotJson) as StatutoryRuleConfig;
+  } catch {
+    return fallbackCfg;
+  }
+}
 
 function buildDemoItemsForRun(
   runId: string,
@@ -149,7 +181,8 @@ function buildDemoItemsForRun(
       employeeName: `${emp.firstName} ${emp.lastName}`,
       departmentName: emp.departmentName,
       kraPinMasked: maskKraPin(comp.kraPin),
-      phone: emp.phone ?? "+254700000000",
+      // Never substitute a missing employee phone with a dummy number
+      phone: emp.phone ?? null,
       baseSalary: comp.baseSalary,
       allowances: comp.allowances,
       overtimePay: 0,
@@ -160,10 +193,17 @@ function buildDemoItemsForRun(
 
 async function ensureDemoRunsSeeded(organizationId: string) {
   if (DEMO_PAYROLL_RUNS.some((r) => r.organizationId === organizationId)) return;
-  const cfg = await getActiveStatutoryConfig(organizationId);
   const currentPeriod = demoMonthLabel(0);
   const previousPeriod = demoMonthLabel(-1);
-  const currentItems = buildDemoItemsForRun("run_2026_03", currentPeriod, cfg);
+  const cfgCurrent = await getActiveStatutoryConfig(
+    organizationId,
+    resolvePayrollPeriodIsoDate(currentPeriod),
+  );
+  const cfgPrev = await getActiveStatutoryConfig(
+    organizationId,
+    resolvePayrollPeriodIsoDate(previousPeriod),
+  );
+  const currentItems = buildDemoItemsForRun("run_2026_03", currentPeriod, cfgCurrent);
   const sum = (fn: (x: (typeof currentItems)[number]) => number) =>
     currentItems.reduce((acc, i) => acc + fn(i), 0);
 
@@ -179,8 +219,12 @@ async function ensureDemoRunsSeeded(organizationId: string) {
       totalSha: sum((x) => x.sha),
       totalHousingLevy: sum((x) => x.housingLevy),
       status: "reviewed",
+      statutoryConfigId: cfgCurrent.id,
+      statutoryConfigName: cfgCurrent.name,
+      statutoryConfigSnapshotJson: JSON.stringify(cfgCurrent),
       approvedBy: null,
       approvedAt: null,
+      disbursedAt: null,
       createdByUserId: "system_scheduler",
       isDemo: true,
     },
@@ -195,8 +239,12 @@ async function ensureDemoRunsSeeded(organizationId: string) {
       totalSha: sum((x) => x.sha) - 1230,
       totalHousingLevy: sum((x) => x.housingLevy) - 675,
       status: "disbursed",
+      statutoryConfigId: cfgPrev.id,
+      statutoryConfigName: cfgPrev.name,
+      statutoryConfigSnapshotJson: JSON.stringify(cfgPrev),
       approvedBy: "Dennis Otieno (payroll_officer)",
       approvedAt: demoDateTime(-32, "14:00:00"),
+      disbursedAt: demoDateTime(-31, "09:00:00"),
       createdByUserId: "user_demo_admin_01",
       isDemo: true,
     },
@@ -336,7 +384,7 @@ router.get("/payroll/runs/:runId/items", async (req: Request, res: Response) => 
 
   const runId = String(req.params.runId ?? "");
   const isPayrollViewer = (payrollViewRoles as readonly string[]).includes(membership.role);
-  const cfg = await getActiveStatutoryConfig(membership.organizationId);
+  const fallbackCfg = await getActiveStatutoryConfig(membership.organizationId);
 
   if (!process.env.DATABASE_URL) {
     await ensureDemoRunsSeeded(membership.organizationId);
@@ -347,11 +395,15 @@ router.get("/payroll/runs/:runId/items", async (req: Request, res: Response) => 
       res.status(404).json({ error: "Payroll run not found." });
       return;
     }
-    let items = buildDemoItemsForRun(run.id, run.period, cfg);
+    const historicalCfg = resolveRunHistoricalConfig(
+      run.statutoryConfigSnapshotJson,
+      fallbackCfg,
+    );
+    let items = buildDemoItemsForRun(run.id, run.period, historicalCfg);
     if (!isPayrollViewer) {
       items = items.filter((i) => i.employeeId === membership.employeeId);
     }
-    res.json({ run, items, configUsed: { id: cfg.id, name: cfg.name } });
+    res.json({ run, items, configUsed: { id: historicalCfg.id, name: historicalCfg.name } });
     return;
   }
 
@@ -397,10 +449,21 @@ router.get("/payroll/runs/:runId/items", async (req: Request, res: Response) => 
     items = items.filter((i) => i.employeeId === membership.employeeId);
   }
 
-  res.json({ run, items, configUsed: { id: cfg.id, name: cfg.name } });
+  const historicalCfg = resolveRunHistoricalConfig(
+    run.statutoryConfigSnapshotJson,
+    fallbackCfg,
+  );
+  res.json({
+    run,
+    items,
+    configUsed: {
+      id: run.statutoryConfigId ?? historicalCfg.id,
+      name: run.statutoryConfigName ?? historicalCfg.name,
+    },
+  });
 });
 
-// POST /api/payroll/runs - Generate new payroll run for a period using active statutory config
+// POST /api/payroll/runs - Generate new payroll run for a period using effective-dated statutory config
 router.post("/payroll/runs", async (req: Request, res: Response) => {
   const membership = await requireRoles(req, res, payrollActionRoles);
   if (!membership) return;
@@ -411,12 +474,13 @@ router.post("/payroll/runs", async (req: Request, res: Response) => {
     return;
   }
   const cleanPeriod = period.trim();
+  const periodIsoDate = resolvePayrollPeriodIsoDate(cleanPeriod);
 
   const configs = await listStatutoryConfigs(membership.organizationId);
   const config =
     (configId && configs.find((c) => c.id === configId)) ||
-    configs.find((c) => c.isActive) ||
-    configs[0]!;
+    (await getActiveStatutoryConfig(membership.organizationId, periodIsoDate));
+  const snapshotJson = JSON.stringify(config);
 
   if (!process.env.DATABASE_URL) {
     await ensureDemoRunsSeeded(membership.organizationId);
@@ -446,8 +510,12 @@ router.post("/payroll/runs", async (req: Request, res: Response) => {
       totalSha: sum((x) => x.sha),
       totalHousingLevy: sum((x) => x.housingLevy),
       status: "reviewed",
+      statutoryConfigId: config.id,
+      statutoryConfigName: config.name,
+      statutoryConfigSnapshotJson: snapshotJson,
       approvedBy: null,
       approvedAt: null,
+      disbursedAt: null,
       createdByUserId: membership.userId,
       isDemo: true,
     };
@@ -501,6 +569,9 @@ router.post("/payroll/runs", async (req: Request, res: Response) => {
         totalSha: sum((x) => x.calc.sha),
         totalHousingLevy: sum((x) => x.calc.housingLevy),
         status: "reviewed",
+        statutoryConfigId: config.id,
+        statutoryConfigName: config.name,
+        statutoryConfigSnapshotJson: snapshotJson,
         createdByUserId: membership.userId,
       })
       .returning();
@@ -698,7 +769,7 @@ router.post(
     if (!membership) return;
 
     const runId = String(req.params.runId ?? "");
-    const cfg = await getActiveStatutoryConfig(membership.organizationId);
+    const fallbackCfg = await getActiveStatutoryConfig(membership.organizationId);
 
     if (!process.env.DATABASE_URL) {
       await ensureDemoRunsSeeded(membership.organizationId);
@@ -709,6 +780,13 @@ router.post(
         res.status(404).json({ error: "Payroll run not found." });
         return;
       }
+      if (run.status === "disbursed" || run.status === "processing_disbursement") {
+        res.status(409).json({
+          error: `Payroll run is already in "${run.status}" state; duplicate disbursement blocked.`,
+          code: "DUPLICATE_DISBURSEMENT_BLOCKED",
+        });
+        return;
+      }
       if (run.status !== "approved") {
         res.status(409).json({
           error: "Human approval signoff is required before M-Pesa salary disbursement.",
@@ -716,8 +794,9 @@ router.post(
         return;
       }
 
+      const cfg = resolveRunHistoricalConfig(run.statutoryConfigSnapshotJson, fallbackCfg);
       const items = buildDemoItemsForRun(run.id, run.period, cfg);
-      const results = [];
+      const results: MpesaDisbursementResult[] = [];
       for (const item of items) {
         const resPayout = await initiateMpesaSalaryPayout({
           employeeId: item.employeeId,
@@ -725,25 +804,43 @@ router.post(
           phone: item.phone,
           amountKes: item.netPay,
           period: run.period,
+          idempotencyKey: `REKKER-${run.id}-${item.employeeId}-0`,
         });
         DEMO_DISBURSEMENTS.unshift({
           ...resPayout,
+          id: `disb-${crypto.randomUUID().slice(0, 8)}`,
           payrollRunId: run.id,
           organizationId: membership.organizationId,
+          initiatedByUserId: membership.userId,
           initiatedAt: new Date().toISOString(),
+          completedAt: resPayout.status === "disbursed" ? new Date().toISOString() : null,
+          callbackResultCode: resPayout.status === "disbursed" ? "0" : null,
+          callbackResultDesc: resPayout.status === "disbursed" ? resPayout.message : null,
+          retryCount: 0,
         });
         results.push(resPayout);
       }
-      run.status = "disbursed";
+
+      const derivedRunStatus = derivePayrollRunStatusFromDisbursements(
+        results.map((r) => r.status),
+      );
+      run.status = derivedRunStatus;
+      if (derivedRunStatus === "disbursed") {
+        run.disbursedAt = new Date().toISOString();
+      }
+
+      const paidResults = results.filter((r) => r.status === "disbursed");
+      const queuedResults = results.filter((r) => r.status === "queued");
+      const failedResults = results.filter((r) => r.status === "failed");
 
       await recordAuditEvent({
         organizationId: membership.organizationId,
         actorUserId: membership.userId,
         actor: membership.role,
-        action: "PAYROLL_MPESA_DISBURSED",
+        action: "PAYROLL_MPESA_DISBURSEMENT_INITIATED",
         targetType: "payroll_run",
         targetId: run.id,
-        summary: `Initiated M-Pesa B2C disbursement for ${run.period} (${results.length} payouts, mode: ${results[0]?.providerMode})`,
+        summary: `Initiated M-Pesa B2C for ${run.period}: status=${derivedRunStatus}, confirmed=${paidResults.length}, queued=${queuedResults.length}, failed=${failedResults.length} (mode: ${results[0]?.providerMode}).`,
         correlationId: req.correlationId,
         critical: true,
         isDemo: true,
@@ -752,9 +849,12 @@ router.post(
       res.json({
         runId: run.id,
         period: run.period,
+        runStatus: derivedRunStatus,
         providerMode: results[0]?.providerMode ?? "SANDBOX_SIMULATION",
-        totalEmployeesPaid: results.length,
-        totalDisbursedKes: results.reduce((s, r) => s + r.amountKes, 0),
+        totalEmployeesPaid: paidResults.length,
+        totalQueued: queuedResults.length,
+        totalFailed: failedResults.length,
+        totalDisbursedKes: paidResults.reduce((s, r) => s + r.amountKes, 0),
         results,
       });
       return;
@@ -775,6 +875,13 @@ router.post(
       res.status(404).json({ error: "Payroll run not found." });
       return;
     }
+    if (run.status === "disbursed" || run.status === "processing_disbursement") {
+      res.status(409).json({
+        error: `Payroll run is already in "${run.status}" state; duplicate disbursement blocked.`,
+        code: "DUPLICATE_DISBURSEMENT_BLOCKED",
+      });
+      return;
+    }
     if (run.status !== "approved") {
       res.status(409).json({
         error: "Human approval signoff is required before M-Pesa salary disbursement.",
@@ -792,18 +899,24 @@ router.post(
       .where(eq(employeesTable.organizationId, membership.organizationId));
     const empMap = new Map(emps.map((e) => [e.id, e]));
 
-    const results: Array<{ item: (typeof items)[number]; payout: Awaited<ReturnType<typeof initiateMpesaSalaryPayout>> }> = [];
+    const results: Array<{ item: (typeof items)[number]; payout: MpesaDisbursementResult }> = [];
     for (const item of items) {
       const emp = empMap.get(item.employeeId);
       const payout = await initiateMpesaSalaryPayout({
         employeeId: item.employeeId,
         employeeName: emp ? `${emp.firstName} ${emp.lastName}` : "Employee",
-        phone: emp?.phone || "+254700000000",
+        // Never substitute missing employee phone with a default MSISDN
+        phone: emp?.phone ?? null,
         amountKes: item.netPay,
         period: run.period,
+        idempotencyKey: `REKKER-${run.id}-${item.employeeId}-0`,
       });
       results.push({ item, payout });
     }
+
+    const derivedRunStatus = derivePayrollRunStatusFromDisbursements(
+      results.map((r) => r.payout.status),
+    );
 
     await db.transaction(async (tx) => {
       for (const { item, payout } of results) {
@@ -816,14 +929,22 @@ router.post(
           amountKes: payout.amountKes,
           providerMode: payout.providerMode,
           transactionReference: payout.transactionReference,
+          originatorConversationId: payout.originatorConversationId,
+          conversationId: payout.conversationId,
           status: payout.status,
           initiatedByUserId: membership.userId,
+          completedAt: payout.status === "disbursed" ? new Date() : null,
+          callbackResultCode: payout.status === "disbursed" ? "0" : null,
+          callbackResultDesc: payout.message,
         });
       }
 
       await tx
         .update(payrollRunsTable)
-        .set({ status: "disbursed" })
+        .set({
+          status: derivedRunStatus,
+          disbursedAt: derivedRunStatus === "disbursed" ? new Date() : null,
+        })
         .where(
           and(
             eq(payrollRunsTable.id, run.id),
@@ -835,10 +956,10 @@ router.post(
         organizationId: membership.organizationId,
         actorUserId: membership.userId,
         actor: membership.role,
-        action: "PAYROLL_MPESA_DISBURSED",
+        action: "PAYROLL_MPESA_DISBURSEMENT_INITIATED",
         targetType: "payroll_run",
         targetId: run.id,
-        summary: `Disbursed ${run.period} via M-Pesa B2C (${results.length} payouts)`,
+        summary: `M-Pesa B2C for ${run.period}: status=${derivedRunStatus}, total=${results.length}`,
         correlationId: req.correlationId,
         critical: true,
         isDemo: false,
@@ -847,16 +968,312 @@ router.post(
     });
 
     const payoutSummaries = results.map((r) => r.payout);
+    const paidResults = payoutSummaries.filter((r) => r.status === "disbursed");
+    const queuedResults = payoutSummaries.filter((r) => r.status === "queued");
+    const failedResults = payoutSummaries.filter((r) => r.status === "failed");
+
     res.json({
       runId: run.id,
       period: run.period,
+      runStatus: derivedRunStatus,
       providerMode: payoutSummaries[0]?.providerMode ?? "SANDBOX_SIMULATION",
-      totalEmployeesPaid: payoutSummaries.length,
-      totalDisbursedKes: payoutSummaries.reduce((s, r) => s + r.amountKes, 0),
+      totalEmployeesPaid: paidResults.length,
+      totalQueued: queuedResults.length,
+      totalFailed: failedResults.length,
+      totalDisbursedKes: paidResults.reduce((s, r) => s + r.amountKes, 0),
       results: payoutSummaries,
     });
   },
 );
+
+// POST /api/payroll/mpesa/callback — Safaricom Daraja B2C ResultURL callback handler
+router.post("/payroll/mpesa/callback", async (req: Request, res: Response) => {
+  const configuredSecret = process.env.MPESA_CALLBACK_SECRET?.trim();
+  if (configuredSecret) {
+    const supplied =
+      (typeof req.headers["x-mpesa-callback-secret"] === "string"
+        ? req.headers["x-mpesa-callback-secret"]
+        : undefined) ??
+      (typeof req.query.token === "string" ? req.query.token : undefined);
+    if (supplied !== configuredSecret) {
+      res.status(401).json({ ResultCode: 1, ResultDesc: "Unauthorized callback secret." });
+      return;
+    }
+  }
+
+  const resultPayload = (req.body?.Result ?? req.body ?? {}) as {
+    OriginatorConversationID?: string;
+    ConversationID?: string;
+    TransactionID?: string;
+    ResultCode?: number | string;
+    ResultDesc?: string;
+  };
+  const origConvId = resultPayload.OriginatorConversationID?.trim();
+  const convId = resultPayload.ConversationID?.trim();
+  const resultCode = String(resultPayload.ResultCode ?? "");
+  const resultDesc = String(resultPayload.ResultDesc ?? "Daraja callback received");
+  const nextStatus = resultCode === "0" ? "disbursed" : "failed";
+
+  if (!origConvId && !convId) {
+    res.status(400).json({ error: "OriginatorConversationID or ConversationID is required." });
+    return;
+  }
+
+  if (!process.env.DATABASE_URL) {
+    const target = DEMO_DISBURSEMENTS.find(
+      (d) =>
+        (origConvId && d.originatorConversationId === origConvId) ||
+        (convId && d.conversationId === convId),
+    );
+    if (!target) {
+      res.status(404).json({ error: "Matching disbursement record not found." });
+      return;
+    }
+    if (target.status === "disbursed") {
+      res.json({ acknowledged: true, idempotent: true, status: target.status });
+      return;
+    }
+    target.status = nextStatus;
+    target.callbackResultCode = resultCode;
+    target.callbackResultDesc = resultDesc;
+    target.completedAt = new Date().toISOString();
+    if (resultPayload.TransactionID) {
+      target.transactionReference = resultPayload.TransactionID;
+    }
+
+    const siblingStatuses = DEMO_DISBURSEMENTS.filter(
+      (d) => d.payrollRunId === target.payrollRunId,
+    ).map((d) => d.status);
+    const parentRun = DEMO_PAYROLL_RUNS.find((r) => r.id === target.payrollRunId);
+    if (parentRun) {
+      parentRun.status = derivePayrollRunStatusFromDisbursements(siblingStatuses);
+      if (parentRun.status === "disbursed") parentRun.disbursedAt = new Date().toISOString();
+    }
+    res.json({
+      acknowledged: true,
+      disbursementStatus: target.status,
+      runStatus: parentRun?.status ?? null,
+    });
+    return;
+  }
+
+  const matches = await db
+    .select()
+    .from(payrollDisbursementsTable)
+    .where(
+      origConvId
+        ? eq(payrollDisbursementsTable.originatorConversationId, origConvId)
+        : eq(payrollDisbursementsTable.conversationId, convId!),
+    )
+    .limit(1);
+  const target = matches[0];
+  if (!target) {
+    res.status(404).json({ error: "Matching disbursement record not found." });
+    return;
+  }
+  if (target.status === "disbursed") {
+    res.json({ acknowledged: true, idempotent: true, status: target.status });
+    return;
+  }
+
+  await db.transaction(async (tx) => {
+    await tx
+      .update(payrollDisbursementsTable)
+      .set({
+        status: nextStatus,
+        callbackResultCode: resultCode,
+        callbackResultDesc: resultDesc,
+        completedAt: new Date(),
+        transactionReference: resultPayload.TransactionID || target.transactionReference,
+      })
+      .where(eq(payrollDisbursementsTable.id, target.id));
+
+    const siblings = await tx
+      .select({ status: payrollDisbursementsTable.status })
+      .from(payrollDisbursementsTable)
+      .where(eq(payrollDisbursementsTable.payrollRunId, target.payrollRunId));
+
+    const runStatus = derivePayrollRunStatusFromDisbursements(siblings.map((s) => s.status));
+    await tx
+      .update(payrollRunsTable)
+      .set({
+        status: runStatus,
+        disbursedAt: runStatus === "disbursed" ? new Date() : null,
+      })
+      .where(eq(payrollRunsTable.id, target.payrollRunId));
+  });
+
+  res.json({ acknowledged: true, disbursementStatus: nextStatus });
+});
+
+// POST /api/payroll/mpesa/timeout — Safaricom Daraja QueueTimeOutURL callback
+router.post("/payroll/mpesa/timeout", async (req: Request, res: Response) => {
+  const resultPayload = (req.body?.Result ?? req.body ?? {}) as {
+    OriginatorConversationID?: string;
+    ConversationID?: string;
+    ResultDesc?: string;
+  };
+  const origConvId = resultPayload.OriginatorConversationID?.trim();
+  const convId = resultPayload.ConversationID?.trim();
+
+  if (!process.env.DATABASE_URL) {
+    const target = DEMO_DISBURSEMENTS.find(
+      (d) =>
+        (origConvId && d.originatorConversationId === origConvId) ||
+        (convId && d.conversationId === convId),
+    );
+    if (target && target.status === "queued") {
+      target.status = "reconciliation_required";
+      target.callbackResultDesc = resultPayload.ResultDesc ?? "Daraja queue timeout; manual reconciliation required.";
+      const siblings = DEMO_DISBURSEMENTS.filter(
+        (d) => d.payrollRunId === target.payrollRunId,
+      ).map((d) => d.status);
+      const parentRun = DEMO_PAYROLL_RUNS.find((r) => r.id === target.payrollRunId);
+      if (parentRun) parentRun.status = derivePayrollRunStatusFromDisbursements(siblings);
+    }
+    res.json({ acknowledged: true });
+    return;
+  }
+
+  if (origConvId || convId) {
+    const [target] = await db
+      .select()
+      .from(payrollDisbursementsTable)
+      .where(
+        origConvId
+          ? eq(payrollDisbursementsTable.originatorConversationId, origConvId)
+          : eq(payrollDisbursementsTable.conversationId, convId!),
+      )
+      .limit(1);
+    if (target && target.status === "queued") {
+      await db
+        .update(payrollDisbursementsTable)
+        .set({
+          status: "reconciliation_required",
+          callbackResultDesc: resultPayload.ResultDesc ?? "Daraja timeout",
+        })
+        .where(eq(payrollDisbursementsTable.id, target.id));
+    }
+  }
+  res.json({ acknowledged: true });
+});
+
+// GET /api/payroll/runs/:runId/reconciliation — Per-employee disbursement reconciliation ledger
+router.get("/payroll/runs/:runId/reconciliation", async (req: Request, res: Response) => {
+  const membership = await requireRoles(req, res, payrollViewRoles);
+  if (!membership) return;
+  const runId = String(req.params.runId ?? "");
+
+  if (!process.env.DATABASE_URL) {
+    await ensureDemoRunsSeeded(membership.organizationId);
+    const run = DEMO_PAYROLL_RUNS.find(
+      (r) => r.id === runId && r.organizationId === membership.organizationId,
+    );
+    if (!run) {
+      res.status(404).json({ error: "Payroll run not found." });
+      return;
+    }
+    const disb = DEMO_DISBURSEMENTS.filter(
+      (d) => d.payrollRunId === run.id && d.organizationId === membership.organizationId,
+    );
+    const confirmedPaidKes = disb.filter((d) => d.status === "disbursed").reduce((s, d) => s + d.amountKes, 0);
+    const queuedKes = disb.filter((d) => d.status === "queued" || d.status === "reconciliation_required").reduce((s, d) => s + d.amountKes, 0);
+    const failedKes = disb.filter((d) => d.status === "failed").reduce((s, d) => s + d.amountKes, 0);
+    res.json({
+      runId: run.id,
+      period: run.period,
+      runStatus: run.status,
+      totalPayableKes: run.totalNet,
+      totalConfirmedPaidKes: confirmedPaidKes,
+      totalQueuedKes: queuedKes,
+      totalFailedKes: failedKes,
+      outstandingKes: Math.max(0, run.totalNet - confirmedPaidKes),
+      retryEligibleCount: disb.filter((d) => d.status === "failed").length,
+      disbursements: disb,
+    });
+    return;
+  }
+
+  const [run] = await db
+    .select()
+    .from(payrollRunsTable)
+    .where(and(eq(payrollRunsTable.id, runId), eq(payrollRunsTable.organizationId, membership.organizationId)))
+    .limit(1);
+  if (!run) {
+    res.status(404).json({ error: "Payroll run not found." });
+    return;
+  }
+  const disb = await db
+    .select()
+    .from(payrollDisbursementsTable)
+    .where(and(eq(payrollDisbursementsTable.payrollRunId, run.id), eq(payrollDisbursementsTable.organizationId, membership.organizationId)));
+  const confirmedPaidKes = disb.filter((d) => d.status === "disbursed").reduce((s, d) => s + d.amountKes, 0);
+  const queuedKes = disb.filter((d) => d.status === "queued" || d.status === "reconciliation_required").reduce((s, d) => s + d.amountKes, 0);
+  const failedKes = disb.filter((d) => d.status === "failed").reduce((s, d) => s + d.amountKes, 0);
+  res.json({
+    runId: run.id,
+    period: run.period,
+    runStatus: run.status,
+    totalPayableKes: run.totalNet,
+    totalConfirmedPaidKes: confirmedPaidKes,
+    totalQueuedKes: queuedKes,
+    totalFailedKes: failedKes,
+    outstandingKes: Math.max(0, run.totalNet - confirmedPaidKes),
+    retryEligibleCount: disb.filter((d) => d.status === "failed").length,
+    disbursements: disb,
+  });
+});
+
+// POST /api/payroll/runs/:runId/retry-failed — Idempotent retry strictly for FAILED records
+router.post("/payroll/runs/:runId/retry-failed", async (req: Request, res: Response) => {
+  const membership = await requireRoles(req, res, payrollActionRoles);
+  if (!membership) return;
+  const runId = String(req.params.runId ?? "");
+
+  if (!process.env.DATABASE_URL) {
+    await ensureDemoRunsSeeded(membership.organizationId);
+    const run = DEMO_PAYROLL_RUNS.find(
+      (r) => r.id === runId && r.organizationId === membership.organizationId,
+    );
+    if (!run) {
+      res.status(404).json({ error: "Payroll run not found." });
+      return;
+    }
+    const failedRows = DEMO_DISBURSEMENTS.filter(
+      (d) => d.payrollRunId === run.id && d.organizationId === membership.organizationId && d.status === "failed",
+    );
+    if (failedRows.length === 0) {
+      res.status(409).json({ error: "No failed disbursements eligible for retry (queued/confirmed payouts cannot be retried)." });
+      return;
+    }
+    for (const row of failedRows) {
+      const emp = DEMO_EMPLOYEES_LIST.find((e) => e.id === row.employeeId);
+      const nextRetry = row.retryCount + 1;
+      const retried = await initiateMpesaSalaryPayout({
+        employeeId: row.employeeId,
+        employeeName: row.employeeName,
+        phone: emp?.phone ?? null,
+        amountKes: row.amountKes,
+        period: run.period,
+        idempotencyKey: `REKKER-${run.id}-${row.employeeId}-${nextRetry}`,
+      });
+      row.status = retried.status;
+      row.transactionReference = retried.transactionReference;
+      row.originatorConversationId = retried.originatorConversationId;
+      row.conversationId = retried.conversationId;
+      row.callbackResultDesc = retried.message;
+      row.retryCount = nextRetry;
+      if (retried.status === "disbursed") row.completedAt = new Date().toISOString();
+    }
+    const allRunRows = DEMO_DISBURSEMENTS.filter((d) => d.payrollRunId === run.id);
+    run.status = derivePayrollRunStatusFromDisbursements(allRunRows.map((r) => r.status));
+    if (run.status === "disbursed") run.disbursedAt = new Date().toISOString();
+    res.json({ retriedCount: failedRows.length, runStatus: run.status });
+    return;
+  }
+
+  res.status(501).json({ error: "Database failed-payout retry requires reconciliation worker queue." });
+});
 
 // GET /api/payroll/p9a/:employeeId - KRA P9A Annual Tax Deduction Card summary
 router.get("/payroll/p9a/:employeeId", async (req: Request, res: Response) => {
@@ -1382,7 +1799,17 @@ router.get("/payroll/runs/:runId/journal", async (req: Request, res: Response) =
         departmentName: (r as { departmentName?: string }).departmentName ?? "Formulation & Filling",
       }));
     } else {
+      const activeCfg = resolveRunHistoricalConfig(
+        dbRun.statutoryConfigSnapshotJson,
+        cfg,
+      );
       resolvedPeriod = dbRun.period;
+      const dbDepts = await db
+        .select({ id: departmentsTable.id, name: departmentsTable.name })
+        .from(departmentsTable)
+        .where(eq(departmentsTable.organizationId, membership.organizationId));
+      const deptNameMap = new Map(dbDepts.map((d) => [d.id, d.name]));
+
       const dbItems = await db
         .select({
           item: payrollItemsTable,
@@ -1397,16 +1824,16 @@ router.get("/payroll/runs/:runId/journal", async (req: Request, res: Response) =
         return;
       }
 
-      itemsToUse = dbItems.map(({ item }) => ({
+      itemsToUse = dbItems.map(({ item, emp }) => ({
         grossPay: item.grossPay,
         employerNssf: item.nssfTier1 + item.nssfTier2,
-        employerHousingLevy: item.housingLevy,
+        employerHousingLevy: Math.round(item.grossPay * activeCfg.housingLevy.employerRate),
         netPay: item.netPay,
         netPaye: item.netPaye,
         totalNssf: item.totalNssf,
         sha: item.sha,
         housingLevy: item.housingLevy,
-        departmentName: "Formulation & Filling",
+        departmentName: deptNameMap.get(emp.departmentId) ?? "General Operations",
       }));
     }
   }

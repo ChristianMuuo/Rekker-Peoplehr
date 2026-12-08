@@ -58,9 +58,15 @@ export const usersTable = pgTable(
     failedLoginAttempts: integer("failed_login_attempts").notNull().default(0),
     lockedUntil: timestamp("locked_until", { withTimezone: true }),
     totpSecretEncrypted: text("totp_secret_encrypted"),
+    pendingTotpSecretEncrypted: text("pending_totp_secret_encrypted"),
     totpEnabled: boolean("totp_enabled").notNull().default(false),
+    recoveryCodeHashesJson: text("recovery_code_hashes_json"),
     passwordResetTokenHash: text("password_reset_token_hash"),
     passwordResetExpiresAt: timestamp("password_reset_expires_at", { withTimezone: true }),
+    inviteTokenHash: text("invite_token_hash"),
+    inviteExpiresAt: timestamp("invite_expires_at", { withTimezone: true }),
+    lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+    passwordChangedAt: timestamp("password_changed_at", { withTimezone: true }),
     isDemo: boolean("is_demo").notNull().default(false),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -456,6 +462,11 @@ export const notificationsTable = pgTable(
     entityType: text("entity_type"),
     entityId: text("entity_id"),
     isRead: boolean("is_read").notNull().default(false),
+    channel: text("channel").notNull().default("in_app"),
+    deliveryStatus: text("delivery_status").notNull().default("delivered"),
+    externalMessageId: text("external_message_id"),
+    attempts: integer("attempts").notNull().default(1),
+    lastError: text("last_error"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -484,3 +495,29 @@ export const systemSettingsTable = pgTable("peopleos_system_settings", {
     .defaultNow()
     .$onUpdate(() => new Date()),
 });
+
+export const workflowDecisionsTable = pgTable(
+  "peopleos_workflow_decisions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: text("organization_id")
+      .notNull()
+      .references(() => organizationsTable.id, { onDelete: "cascade" }),
+    category: text("category").notNull(),
+    entityId: text("entity_id").notNull(),
+    stage: text("stage").notNull(),
+    decision: text("decision").notNull(),
+    actorUserId: text("actor_user_id").notNull(),
+    actorRole: text("actor_role").notNull(),
+    delegatedToUserId: text("delegated_to_user_id"),
+    comment: text("comment"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("peopleos_wf_decisions_org_entity_idx").on(
+      table.organizationId,
+      table.category,
+      table.entityId,
+    ),
+  ],
+);

@@ -194,13 +194,59 @@ export async function listStatutoryConfigs(
   }
 }
 
+const MONTH_NAMES_LOWER = [
+  "january", "february", "march", "april", "may", "june",
+  "july", "august", "september", "october", "november", "december",
+];
+
+/**
+ * Resolves a human-readable payroll period string (e.g. "March 2026", "2026-03")
+ * to an ISO date string (YYYY-MM-01) for effective-dated statutory rule selection.
+ */
+export function resolvePayrollPeriodIsoDate(periodOrDate?: string): string {
+  if (!periodOrDate) return new Date().toISOString().slice(0, 10);
+  const trimmed = periodOrDate.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  if (/^\d{4}-\d{2}$/.test(trimmed)) return `${trimmed}-01`;
+  const parts = trimmed.toLowerCase().split(/[\s-]+/);
+  if (parts.length >= 2) {
+    const monthIdx = MONTH_NAMES_LOWER.indexOf(parts[0]!);
+    const yearMatch = parts.find((p) => /^\d{4}$/.test(p));
+    if (monthIdx !== -1 && yearMatch) {
+      return `${yearMatch}-${String(monthIdx + 1).padStart(2, "0")}-01`;
+    }
+  }
+  return new Date().toISOString().slice(0, 10);
+}
+
+function isEffectiveForDate(config: StatutoryRuleConfig, targetDate: string): boolean {
+  if (config.effectiveFrom > targetDate) return false;
+  if (config.effectiveTo && config.effectiveTo < targetDate) return false;
+  return true;
+}
+
 export async function getActiveStatutoryConfig(
   organizationId: string,
   asOfDate?: string,
 ): Promise<StatutoryRuleConfig> {
   const configs = await listStatutoryConfigs(organizationId);
-  const active = configs.find((c) => c.isActive && (!asOfDate || c.effectiveFrom <= asOfDate));
-  return active ?? configs.find((c) => c.isActive) ?? configs[0]!;
+  if (asOfDate) {
+    const isoDate = resolvePayrollPeriodIsoDate(asOfDate);
+    const matching = configs.filter((c) => isEffectiveForDate(c, isoDate));
+    if (matching.length > 0) {
+      const activeMatch = matching.find((c) => c.isActive);
+      if (activeMatch) return activeMatch;
+      // Pick the latest effective schedule valid as of isoDate
+      return matching.sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom))[0]!;
+    }
+    // Never silently apply a future schedule to a historical period prior to earliest rule
+    const historical = configs
+      .filter((c) => c.effectiveFrom <= isoDate)
+      .sort((a, b) => b.effectiveFrom.localeCompare(a.effectiveFrom));
+    if (historical.length > 0) return historical[0]!;
+  }
+  const active = configs.find((c) => c.isActive);
+  return active ?? configs[0]!;
 }
 
 export async function saveStatutoryConfig(params: {
@@ -215,6 +261,9 @@ export async function saveStatutoryConfig(params: {
   housingLevy: StatutoryRuleConfig["housingLevy"];
   paye: StatutoryRuleConfig["paye"];
 }): Promise<StatutoryRuleConfig> {
+  if (params.effectiveTo && params.effectiveTo < params.effectiveFrom) {
+    throw new Error("Statutory rule effectiveTo date cannot precede effectiveFrom date.");
+  }
   const newConfig: StatutoryRuleConfig = {
     id: crypto.randomUUID(),
     organizationId: params.organizationId,
@@ -232,6 +281,11 @@ export async function saveStatutoryConfig(params: {
     const current = await listStatutoryConfigs(params.organizationId);
     if (newConfig.isActive) {
       current.forEach((c) => {
+        if (c.isActive && !c.effectiveTo && c.effectiveFrom < newConfig.effectiveFrom) {
+          const dayBefore = new Date(`${newConfig.effectiveFrom}T00:00:00.000Z`);
+          dayBefore.setUTCDate(dayBefore.getUTCDate() - 1);
+          c.effectiveTo = dayBefore.toISOString().slice(0, 10);
+        }
         c.isActive = false;
       });
     }

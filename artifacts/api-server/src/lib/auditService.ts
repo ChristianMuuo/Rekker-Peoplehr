@@ -1,5 +1,7 @@
 import crypto from "node:crypto";
-import { auditEventsTable, db } from "@workspace/db";
+import { asc, eq } from "drizzle-orm";
+import { auditEventsTable, auditLogTable, db } from "@workspace/db";
+import { appendHashChainedAudit, computeAuditEntryHash } from "./auditLogger";
 import { demoDateTime, demoYearMonth } from "./demoDateOffset";
 import { logger } from "./logger";
 
@@ -14,6 +16,8 @@ export interface AuditEntry {
   targetId: string;
   summary: string;
   correlationId?: string;
+  prevHash?: string;
+  hash?: string;
   isDemo: boolean;
 }
 
@@ -65,6 +69,25 @@ export const DEMO_AUDIT_STORE: AuditEntry[] = [
   },
 ];
 
+// Initialize deterministic hash chain on seed demo entries so verifyAuditHashChain succeeds cleanly
+(function seedDemoHashes() {
+  let prev = "GENESIS";
+  for (let idx = DEMO_AUDIT_STORE.length - 1; idx >= 0; idx -= 1) {
+    const item = DEMO_AUDIT_STORE[idx]!;
+    const hash = computeAuditEntryHash(prev, {
+      organizationId: item.organizationId,
+      actorUserId: item.actorUserId ?? null,
+      action: item.action,
+      entityType: item.targetType,
+      entityId: item.targetId,
+      occurredAtIso: item.occurredAt,
+    });
+    item.prevHash = prev;
+    item.hash = hash;
+    prev = hash;
+  }
+})();
+
 let forcedAuditFailureForTest = false;
 export function __setAuditSinkFailureForTest(fail: boolean): void {
   forcedAuditFailureForTest = fail;
@@ -87,6 +110,94 @@ export function listDemoAuditEvents(
   ).slice(0, limit);
 }
 
+export async function verifyAuditHashChain(organizationId: string): Promise<{
+  valid: boolean;
+  totalChecked: number;
+  latestHash: string | null;
+  brokenEntryId?: string;
+}> {
+  if (!process.env.DATABASE_URL) {
+    const orgEntries = DEMO_AUDIT_STORE
+      .filter((e) => e.organizationId === organizationId)
+      .slice()
+      .reverse();
+    let expectedPrev = "GENESIS";
+    for (const entry of orgEntries) {
+      if (!entry.hash || entry.prevHash !== expectedPrev) {
+        return {
+          valid: false,
+          totalChecked: orgEntries.length,
+          latestHash: expectedPrev === "GENESIS" ? null : expectedPrev,
+          brokenEntryId: entry.id,
+        };
+      }
+      const recomputed = computeAuditEntryHash(expectedPrev, {
+        organizationId: entry.organizationId,
+        actorUserId: entry.actorUserId ?? null,
+        action: entry.action,
+        entityType: entry.targetType,
+        entityId: entry.targetId,
+        occurredAtIso: entry.occurredAt,
+      });
+      if (recomputed !== entry.hash) {
+        return {
+          valid: false,
+          totalChecked: orgEntries.length,
+          latestHash: entry.hash,
+          brokenEntryId: entry.id,
+        };
+      }
+      expectedPrev = entry.hash;
+    }
+    return {
+      valid: true,
+      totalChecked: orgEntries.length,
+      latestHash: expectedPrev === "GENESIS" ? null : expectedPrev,
+    };
+  }
+
+  const rows = await db
+    .select()
+    .from(auditLogTable)
+    .where(eq(auditLogTable.organizationId, organizationId))
+    .orderBy(asc(auditLogTable.occurredAt), asc(auditLogTable.id));
+
+  let expectedPrev = "GENESIS";
+  for (const row of rows) {
+    if (row.prevHash !== expectedPrev) {
+      return {
+        valid: false,
+        totalChecked: rows.length,
+        latestHash: expectedPrev === "GENESIS" ? null : expectedPrev,
+        brokenEntryId: row.id,
+      };
+    }
+    const recomputed = computeAuditEntryHash(expectedPrev, {
+      organizationId: row.organizationId,
+      actorUserId: row.actorUserId ?? null,
+      action: row.action,
+      entityType: row.entityType,
+      entityId: row.entityId,
+      occurredAtIso: row.occurredAt.toISOString(),
+    });
+    if (recomputed !== row.hash) {
+      return {
+        valid: false,
+        totalChecked: rows.length,
+        latestHash: row.hash,
+        brokenEntryId: row.id,
+      };
+    }
+    expectedPrev = row.hash;
+  }
+
+  return {
+    valid: true,
+    totalChecked: rows.length,
+    latestHash: expectedPrev === "GENESIS" ? null : expectedPrev,
+  };
+}
+
 export async function recordAuditEvent(params: {
   organizationId: string;
   actorUserId?: string | null;
@@ -105,10 +216,22 @@ export async function recordAuditEvent(params: {
     ? `${safeSummary} [cid:${params.correlationId}]`
     : safeSummary;
 
+  const occurredAtIso = new Date().toISOString();
+  const prevOrgLatest = DEMO_AUDIT_STORE.find((e) => e.organizationId === params.organizationId);
+  const prevHash = prevOrgLatest?.hash ?? "GENESIS";
+  const hash = computeAuditEntryHash(prevHash, {
+    organizationId: params.organizationId,
+    actorUserId: params.actorUserId ?? null,
+    action: params.action,
+    entityType: params.targetType,
+    entityId: params.targetId,
+    occurredAtIso,
+  });
+
   const entry: AuditEntry = {
     id: `audit-${crypto.randomUUID()}`,
     organizationId: params.organizationId,
-    occurredAt: new Date().toISOString(),
+    occurredAt: occurredAtIso,
     actor: params.actor,
     actorUserId: params.actorUserId ?? null,
     action: params.action,
@@ -116,6 +239,8 @@ export async function recordAuditEvent(params: {
     targetId: params.targetId,
     summary: fullSummary,
     correlationId: params.correlationId,
+    prevHash,
+    hash,
     isDemo: params.isDemo ?? !process.env.DATABASE_URL,
   };
 
@@ -143,6 +268,18 @@ export async function recordAuditEvent(params: {
         targetType: params.targetType,
         targetId: params.targetId,
         summary: fullSummary,
+        isDemo: params.isDemo ?? false,
+      });
+      await appendHashChainedAudit({
+        organizationId: params.organizationId,
+        actorUserId: params.actorUserId ?? null,
+        actorRole: params.actor,
+        actorDisplayName: params.actor,
+        action: params.action,
+        entityType: params.targetType,
+        entityId: params.targetId,
+        reason: fullSummary,
+        correlationId: params.correlationId ?? null,
         isDemo: params.isDemo ?? false,
       });
     } catch (err) {

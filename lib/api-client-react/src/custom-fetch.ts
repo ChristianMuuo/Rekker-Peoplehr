@@ -385,6 +385,24 @@ export async function customFetch<T = unknown>(
     headers.set("accept", DEFAULT_JSON_ACCEPT);
   }
 
+  // Attach double-submit CSRF token from cookie on state-changing browser requests
+  if (
+    method !== "GET" &&
+    method !== "HEAD" &&
+    method !== "OPTIONS" &&
+    !headers.has("x-csrf-token") &&
+    typeof document !== "undefined" &&
+    typeof document.cookie === "string"
+  ) {
+    const csrfMatch = document.cookie
+      .split(";")
+      .map((part) => part.trim())
+      .find((part) => part.startsWith("peopleos_csrf="));
+    if (csrfMatch) {
+      headers.set("x-csrf-token", decodeURIComponent(csrfMatch.slice("peopleos_csrf=".length)));
+    }
+  }
+
   if (!headers.has("x-correlation-id")) {
     const cid =
       typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"

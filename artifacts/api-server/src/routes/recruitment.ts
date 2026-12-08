@@ -19,6 +19,7 @@ import {
 import { DEMO_DEPARTMENTS_LIST, DEMO_EMPLOYEES_LIST } from "./peopleos";
 import { DEMO_LIFECYCLE_TASKS } from "./onboarding";
 import { convertCandidateToEmployee } from "../services/lifecycleService";
+import { issueUserAccountInvitation } from "../lib/authService";
 
 const router: IRouter = Router();
 
@@ -677,7 +678,29 @@ router.post(
       return;
     }
 
-    res.status(201).json(result);
+    const sendAccountInvite = req.body?.sendAccountInvite !== false;
+    let accountInvite:
+      | Awaited<ReturnType<typeof issueUserAccountInvitation>>
+      | { invited: false; reason: string }
+      | undefined;
+
+    if (sendAccountInvite && result.employee?.workEmail) {
+      accountInvite = await issueUserAccountInvitation({
+        organizationId: membership.organizationId,
+        email: result.employee.workEmail,
+        fullName: `${result.employee.firstName} ${result.employee.lastName}`,
+        role: PEOPLEOS_ROLES.employee,
+        employeeId: result.employee.id,
+        actorUserId: membership.userId,
+        actorRole: membership.role,
+        correlationId: req.correlationId,
+      });
+    }
+
+    res.status(201).json({
+      ...result,
+      ...(accountInvite ? { accountInvite } : {}),
+    });
   },
 );
 

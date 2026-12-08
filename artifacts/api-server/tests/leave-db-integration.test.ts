@@ -7,6 +7,8 @@ import type { AddressInfo } from "node:net";
 import { PGlite } from "@workspace/db";
 import app from "../src/app";
 import { computeAuditEntryHash } from "../src/lib/auditLogger";
+import { verifyAuditHashChain } from "../src/lib/auditService";
+import { computeTotpCode } from "../src/lib/authService";
 
 async function withServer(fn: (baseUrl: string) => Promise<void>): Promise<void> {
   const server = http.createServer(app);
@@ -20,39 +22,38 @@ async function withServer(fn: (baseUrl: string) => Promise<void>): Promise<void>
 }
 
 describe("PostgreSQL (PGlite) Schema Migration, Ledger & First-Party Auth Verification", { concurrency: 1 }, () => {
-  test("1. PGlite executes 0008_production_core.sql and enforces ledger idempotency + transaction rollback", async () => {
+  test("1. PGlite executes ALL migrations 0000..0009 sequentially and enforces ledger idempotency + transaction rollback", async () => {
     const pg = new PGlite();
-    // Create minimal parent tables referenced by foreign keys in 0008_production_core.sql
-    await pg.exec(`
-      CREATE TABLE IF NOT EXISTS organizations (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        is_demo BOOLEAN NOT NULL DEFAULT false
-      );
-      CREATE TABLE IF NOT EXISTS employees (
-        id UUID PRIMARY KEY,
-        organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
-        first_name TEXT NOT NULL,
-        last_name TEXT NOT NULL
-      );
-    `);
+    const migrationsDir = path.resolve(process.cwd(), "../../lib/db/migrations");
+    const migrationFiles = fs
+      .readdirSync(migrationsDir)
+      .filter((f) => f.endsWith(".sql"))
+      .sort();
+    assert.ok(migrationFiles.includes("0000_peopleos_base_core.sql"));
+    assert.ok(migrationFiles.includes("0008_production_core.sql"));
+    assert.ok(migrationFiles.includes("0009_enterprise_transformation.sql"));
 
-    const migrationPath = path.resolve(
-      process.cwd(),
-      "../../lib/db/migrations/0008_production_core.sql",
-    );
-    const migrationSql = fs.readFileSync(migrationPath, "utf8");
-    await pg.exec(migrationSql);
+    for (const file of migrationFiles) {
+      const sql = fs.readFileSync(path.join(migrationsDir, file), "utf8");
+      await pg.exec(sql);
+    }
 
     const orgId = "rekker-pglite-test";
+    const deptId = "20000000-0000-4000-8000-000000000099";
     const empId = "10000000-0000-4000-8000-000000000099";
-    await pg.query("INSERT INTO organizations (id, name, is_demo) VALUES ($1, $2, true)", [
+    await pg.query("INSERT INTO peopleos_organizations (id, name, is_demo) VALUES ($1, $2, true)", [
       orgId,
       "Rekker Test Org",
     ]);
     await pg.query(
-      "INSERT INTO employees (id, organization_id, first_name, last_name) VALUES ($1, $2, $3, $4)",
-      [empId, orgId, "Test", "Employee"],
+      "INSERT INTO peopleos_departments (id, organization_id, code, name, location) VALUES ($1, $2, 'OPS', 'Operations', 'Nairobi')",
+      [deptId, orgId],
+    );
+    await pg.query(
+      `INSERT INTO peopleos_employees
+        (id, organization_id, employee_number, first_name, last_name, work_email, job_title, department_id, location, employment_type, start_date)
+       VALUES ($1, $2, 'REK-TEST-01', 'Test', 'Employee', 'test@rekker-demo.invalid', 'Analyst', $3, 'Nairobi', 'permanent', '2026-01-01')`,
+      [empId, orgId, deptId],
     );
 
     // Seed balance row (21.00 days = 2100 hundredths)
@@ -199,6 +200,147 @@ describe("PostgreSQL (PGlite) Schema Migration, Ledger & First-Party Auth Verifi
       assert.ok((auditCsvRes.headers.get("content-type") ?? "").includes("text/csv"));
       const csvText = await auditCsvRes.text();
       assert.ok(csvText.startsWith("id,occurredAt,actor,action,targetType,targetId,summary"));
+    });
+  });
+
+  test("4. Enforces double-submit CSRF on cookie mutations, TOTP MFA enrolment & challenge, invitations, and audit hash chain", async () => {
+    await withServer(async (baseUrl) => {
+      // 1. Login as manager with Argon2id
+      const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          email: "demo.manager@rekker-demo.invalid",
+          password: process.env.DEMO_USER_PASSWORD || "RekkerDemo!2026",
+        }),
+      });
+      assert.equal(loginRes.status, 200);
+      const loginBody = (await loginRes.json()) as { csrfToken: string };
+      const cookies = loginRes.headers.getSetCookie?.() ?? [loginRes.headers.get("set-cookie") ?? ""];
+      const cookieHeader = cookies
+        .flatMap((c) => c.split(","))
+        .map((c) => c.split(";")[0]?.trim())
+        .filter((c) => c && (c.startsWith("peopleos_sid=") || c.startsWith("peopleos_csrf=")))
+        .join("; ");
+
+      // 2. Cookie mutation WITHOUT X-CSRF-Token must be blocked 403
+      const blockedCsrfRes = await fetch(`${baseUrl}/api/auth/mfa/enroll`, {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: cookieHeader },
+        body: JSON.stringify({}),
+      });
+      assert.equal(blockedCsrfRes.status, 403);
+      const blockedBody = (await blockedCsrfRes.json()) as { code: string };
+      assert.equal(blockedBody.code, "CSRF_VALIDATION_FAILED");
+
+      // 3. Enroll TOTP MFA with valid X-CSRF-Token
+      const enrollRes = await fetch(`${baseUrl}/api/auth/mfa/enroll`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: cookieHeader,
+          "x-csrf-token": loginBody.csrfToken,
+        },
+        body: JSON.stringify({}),
+      });
+      assert.equal(enrollRes.status, 200);
+      const enrollBody = (await enrollRes.json()) as { secretBase32: string; otpauthUri: string };
+      assert.ok(enrollBody.otpauthUri.startsWith("otpauth://totp/"));
+
+      const validTotp = computeTotpCode(enrollBody.secretBase32);
+      const verifyEnrollRes = await fetch(`${baseUrl}/api/auth/mfa/verify-enroll`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: cookieHeader,
+          "x-csrf-token": loginBody.csrfToken,
+        },
+        body: JSON.stringify({ code: validTotp }),
+      });
+      assert.equal(verifyEnrollRes.status, 200);
+      const verifyEnrollBody = (await verifyEnrollRes.json()) as { totpEnabled: boolean; recoveryCodes: string[] };
+      assert.equal(verifyEnrollBody.totpEnabled, true);
+      assert.equal(verifyEnrollBody.recoveryCodes.length, 8);
+
+      // 4. Subsequent login requires MFA challenge, satisfied by recovery code
+      const login2Res = await fetch(`${baseUrl}/api/auth/login`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          email: "demo.manager@rekker-demo.invalid",
+          password: process.env.DEMO_USER_PASSWORD || "RekkerDemo!2026",
+        }),
+      });
+      const login2Body = (await login2Res.json()) as { mfaRequired: boolean; csrfToken: string };
+      assert.equal(login2Body.mfaRequired, true);
+      const cookies2 = (login2Res.headers.getSetCookie?.() ?? [login2Res.headers.get("set-cookie") ?? ""])
+        .flatMap((c) => c.split(","))
+        .map((c) => c.split(";")[0]?.trim())
+        .filter((c) => c && (c.startsWith("peopleos_sid=") || c.startsWith("peopleos_csrf=")))
+        .join("; ");
+
+      const challengeRes = await fetch(`${baseUrl}/api/auth/mfa/challenge`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: cookies2,
+          "x-csrf-token": login2Body.csrfToken,
+        },
+        body: JSON.stringify({ recoveryCode: verifyEnrollBody.recoveryCodes[0] }),
+      });
+      assert.equal(challengeRes.status, 200);
+      const challengeBody = (await challengeRes.json()) as { mfaVerified: boolean };
+      assert.equal(challengeBody.mfaVerified, true);
+
+      // 5. Invite user + accept invite + login
+      const invitedEmail = `invited.${Date.now()}@rekker-demo.invalid`;
+      const inviteRes = await fetch(`${baseUrl}/api/auth/invite`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-peopleos-role": "hr_admin",
+        },
+        body: JSON.stringify({
+          email: invitedEmail,
+          fullName: "Wambui Njoroge",
+          role: "employee",
+        }),
+      });
+      assert.equal(inviteRes.status, 201);
+      const inviteBody = (await inviteRes.json()) as { activationPreviewToken?: string };
+      assert.ok(inviteBody.activationPreviewToken);
+
+      const acceptRes = await fetch(`${baseUrl}/api/auth/accept-invite`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          token: inviteBody.activationPreviewToken,
+          password: "RekkerInvite!2026",
+        }),
+      });
+      assert.equal(acceptRes.status, 200);
+
+      const newLoginRes = await fetch(`${baseUrl}/api/auth/login`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          email: invitedEmail,
+          password: "RekkerInvite!2026",
+        }),
+      });
+      assert.equal(newLoginRes.status, 200);
+
+      // 6. Audit hash-chain integrity check
+      const chainRes = await fetch(`${baseUrl}/api/audit-events/verify-chain`, {
+        headers: { "x-peopleos-role": "hr_admin" },
+      });
+      assert.equal(chainRes.status, 200);
+      const chainBody = (await chainRes.json()) as { valid: boolean; totalChecked: number };
+      assert.equal(chainBody.valid, true);
+      assert.ok(chainBody.totalChecked >= 3);
+
+      const directChain = await verifyAuditHashChain("rekker-demo");
+      assert.equal(directChain.valid, true);
     });
   });
 });

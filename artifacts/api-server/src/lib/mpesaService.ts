@@ -4,10 +4,17 @@ import { maskPhoneNumber } from "./security";
 export interface MpesaDisbursementRequest {
   employeeId: string;
   employeeName: string;
-  phone: string;
+  phone: string | null | undefined;
   amountKes: number;
   period: string;
+  idempotencyKey?: string;
 }
+
+export type MpesaPayoutStatus =
+  | "queued"
+  | "disbursed"
+  | "failed"
+  | "reconciliation_required";
 
 export interface MpesaDisbursementResult {
   employeeId: string;
@@ -17,16 +24,25 @@ export interface MpesaDisbursementResult {
   channel: "mpesa_b2c";
   providerMode: "LIVE_DARAJA" | "SANDBOX_SIMULATION";
   transactionReference: string;
-  status: "queued" | "disbursed" | "failed";
+  originatorConversationId: string;
+  conversationId: string | null;
+  status: MpesaPayoutStatus;
   message: string;
 }
 
-function normalizeKenyanMsisdn(phone: string): string {
+export function normalizeKenyanMsisdn(phone: string | null | undefined): string {
+  if (!phone || typeof phone !== "string") return "";
   const digits = phone.replace(/[^\d]/g, "");
-  if (digits.startsWith("254") && digits.length >= 12) return digits.slice(0, 12);
-  if (digits.startsWith("0") && digits.length >= 10) return `254${digits.slice(1, 10)}`;
-  if (digits.startsWith("7") || digits.startsWith("1")) return `254${digits.slice(0, 9)}`;
-  return digits;
+  if (digits.startsWith("254") && digits.length === 12 && (digits[3] === "7" || digits[3] === "1")) {
+    return digits;
+  }
+  if (digits.startsWith("0") && digits.length === 10 && (digits[1] === "7" || digits[1] === "1")) {
+    return `254${digits.slice(1, 10)}`;
+  }
+  if ((digits.startsWith("7") || digits.startsWith("1")) && digits.length === 9) {
+    return `254${digits}`;
+  }
+  return "";
 }
 
 export function isMpesaLiveConfigured(): boolean {
@@ -70,24 +86,62 @@ async function getDarajaAccessToken(): Promise<string> {
 export async function initiateMpesaSalaryPayout(
   item: MpesaDisbursementRequest,
 ): Promise<MpesaDisbursementResult> {
-  const msisdn = normalizeKenyanMsisdn(item.phone);
-  const masked = maskPhoneNumber(msisdn) || "2547****000";
+  const originatorConversationId =
+    item.idempotencyKey || `REKKER-${crypto.randomUUID()}`;
+  const providerMode = isMpesaLiveConfigured()
+    ? "LIVE_DARAJA"
+    : "SANDBOX_SIMULATION";
 
-  if (!msisdn || msisdn.length < 12) {
+  if (!item.phone || !String(item.phone).trim()) {
     return {
       employeeId: item.employeeId,
       employeeName: item.employeeName,
-      recipientMasked: masked,
+      recipientMasked: "[MISSING_PHONE]",
       amountKes: Math.round(item.amountKes),
       channel: "mpesa_b2c",
-      providerMode: isMpesaLiveConfigured()
-        ? "LIVE_DARAJA"
-        : "SANDBOX_SIMULATION",
-      transactionReference: `REJ-${Date.now()}`,
+      providerMode,
+      transactionReference: `ERR-MISSING-PHONE-${Date.now()}`,
+      originatorConversationId,
+      conversationId: null,
       status: "failed",
-      message: "Invalid Kenyan MSISDN phone number for M-Pesa B2C payout.",
+      message: "Employee M-Pesa phone number is missing; payout blocked (no default phone substitution permitted).",
     };
   }
+
+  const msisdn = normalizeKenyanMsisdn(item.phone);
+  if (!msisdn || msisdn.length !== 12) {
+    return {
+      employeeId: item.employeeId,
+      employeeName: item.employeeName,
+      recipientMasked: maskPhoneNumber(item.phone) || "[INVALID_PHONE]",
+      amountKes: Math.round(item.amountKes),
+      channel: "mpesa_b2c",
+      providerMode,
+      transactionReference: `REJ-INVALID-MSISDN-${Date.now()}`,
+      originatorConversationId,
+      conversationId: null,
+      status: "failed",
+      message: "Invalid Kenyan MSISDN phone number (expected +2547XXXXXXXX or +2541XXXXXXXX) for M-Pesa B2C payout.",
+    };
+  }
+
+  if (!Number.isFinite(item.amountKes) || item.amountKes <= 0) {
+    return {
+      employeeId: item.employeeId,
+      employeeName: item.employeeName,
+      recipientMasked: maskPhoneNumber(msisdn) || "2547****000",
+      amountKes: 0,
+      channel: "mpesa_b2c",
+      providerMode,
+      transactionReference: `REJ-INVALID-AMT-${Date.now()}`,
+      originatorConversationId,
+      conversationId: null,
+      status: "failed",
+      message: "Payout amount must be a positive integer in KES.",
+    };
+  }
+
+  const masked = maskPhoneNumber(msisdn) || "2547****000";
 
   if (!isMpesaLiveConfigured()) {
     return {
@@ -98,6 +152,8 @@ export async function initiateMpesaSalaryPayout(
       channel: "mpesa_b2c",
       providerMode: "SANDBOX_SIMULATION",
       transactionReference: `SIM-MPESA-${crypto.randomBytes(4).toString("hex").toUpperCase()}`,
+      originatorConversationId,
+      conversationId: `SIM-CONV-${crypto.randomBytes(4).toString("hex").toUpperCase()}`,
       status: "disbursed",
       message:
         "Simulated M-Pesa B2C disbursement recorded (MPESA_* Daraja secrets not configured; no real funds moved).",
@@ -119,7 +175,7 @@ export async function initiateMpesaSalaryPayout(
       },
       signal: AbortSignal.timeout(10_000),
       body: JSON.stringify({
-        OriginatorConversationID: `REKKER-${crypto.randomUUID()}`,
+        OriginatorConversationID: originatorConversationId,
         InitiatorName: process.env.MPESA_INITIATOR_NAME,
         SecurityCredential: process.env.MPESA_SECURITY_CREDENTIAL,
         CommandID: "SalaryPayment",
@@ -148,6 +204,8 @@ export async function initiateMpesaSalaryPayout(
         channel: "mpesa_b2c",
         providerMode: "LIVE_DARAJA",
         transactionReference: `ERR-${Date.now()}`,
+        originatorConversationId,
+        conversationId: data.ConversationID ?? null,
         status: "failed",
         message: data.ResponseDescription || `Daraja HTTP ${response.status}`,
       };
@@ -162,10 +220,12 @@ export async function initiateMpesaSalaryPayout(
       providerMode: "LIVE_DARAJA",
       transactionReference:
         data.ConversationID || data.OriginatorConversationID || `DAR-${Date.now()}`,
+      originatorConversationId: data.OriginatorConversationID || originatorConversationId,
+      conversationId: data.ConversationID ?? null,
       status: "queued",
       message:
         data.ResponseDescription ||
-        "Submitted to Safaricom Daraja B2C payment queue.",
+        "Submitted to Safaricom Daraja B2C payment queue (awaiting async ResultURL callback).",
     };
   } catch (err) {
     return {
@@ -176,9 +236,27 @@ export async function initiateMpesaSalaryPayout(
       channel: "mpesa_b2c",
       providerMode: "LIVE_DARAJA",
       transactionReference: `ERR-${Date.now()}`,
+      originatorConversationId,
+      conversationId: null,
       status: "failed",
       message: err instanceof Error ? err.message : "Daraja network failure",
     };
   }
 }
 
+export function derivePayrollRunStatusFromDisbursements(
+  statuses: readonly string[],
+): "disbursed" | "processing_disbursement" | "partially_disbursed" | "disbursement_failed" | "reconciliation_required" {
+  if (statuses.length === 0) return "disbursement_failed";
+  const disbursedCount = statuses.filter((s) => s === "disbursed").length;
+  const queuedCount = statuses.filter((s) => s === "queued" || s === "submitted" || s === "processing").length;
+  const failedCount = statuses.filter((s) => s === "failed").length;
+  const reconCount = statuses.filter((s) => s === "reconciliation_required").length;
+
+  if (reconCount > 0) return "reconciliation_required";
+  if (disbursedCount === statuses.length) return "disbursed";
+  if (failedCount === statuses.length) return "disbursement_failed";
+  if (failedCount > 0) return "partially_disbursed";
+  if (queuedCount > 0) return "processing_disbursement";
+  return "partially_disbursed";
+}

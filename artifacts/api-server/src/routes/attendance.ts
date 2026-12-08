@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { demoDate, demoDateTime } from "../lib/demoDateOffset";
 import { and, desc, eq } from "drizzle-orm";
 import { Router, type IRouter, type Request, type Response } from "express";
-import { attendanceRecordsTable, db } from "@workspace/db";
+import { attendanceRecordsTable, db, departmentsTable, employeesTable } from "@workspace/db";
 import { recordAuditEvent } from "../lib/auditService";
 import { runPythonMlTask } from "../lib/mlBridge";
 import { sanitizeText } from "../lib/security";
@@ -183,6 +183,62 @@ router.get(["/attendance", "/attendance/records"], async (req: Request, res: Res
   res.json({ date: date || "all", items, total: items.length });
 });
 
+// Helper that resolves an employee strictly from PostgreSQL in DB mode (never DEMO_EMPLOYEES_LIST)
+async function resolveOrgEmployeeProfile(
+  organizationId: string,
+  employeeId: string,
+): Promise<{
+  id: string;
+  fullName: string;
+  departmentName: string;
+  location: string | null;
+} | null> {
+  if (!process.env.DATABASE_URL) {
+    const demo = DEMO_EMPLOYEES_LIST.find((e) => e.id === employeeId);
+    return demo
+      ? {
+          id: demo.id,
+          fullName: `${demo.firstName} ${demo.lastName}`,
+          departmentName: demo.departmentName,
+          location: demo.location,
+        }
+      : null;
+  }
+  const [row] = await db
+    .select({
+      id: employeesTable.id,
+      firstName: employeesTable.firstName,
+      lastName: employeesTable.lastName,
+      departmentId: employeesTable.departmentId,
+      location: employeesTable.location,
+    })
+    .from(employeesTable)
+    .where(
+      and(
+        eq(employeesTable.id, employeeId),
+        eq(employeesTable.organizationId, organizationId),
+      ),
+    )
+    .limit(1);
+  if (!row) return null;
+  const [dept] = await db
+    .select({ name: departmentsTable.name })
+    .from(departmentsTable)
+    .where(
+      and(
+        eq(departmentsTable.id, row.departmentId),
+        eq(departmentsTable.organizationId, organizationId),
+      ),
+    )
+    .limit(1);
+  return {
+    id: row.id,
+    fullName: `${row.firstName} ${row.lastName}`,
+    departmentName: dept?.name ?? "Operations",
+    location: row.location,
+  };
+}
+
 // POST /api/attendance/clock-in
 router.post("/attendance/clock-in", async (req: Request, res: Response) => {
   const membership = await ensureMembership(req, res);
@@ -196,7 +252,11 @@ router.post("/attendance/clock-in", async (req: Request, res: Response) => {
   const employeeId = resolved.employeeId;
   const shift = typeof req.body?.shift === "string" ? req.body.shift : "Day (08:00 - 17:00)";
 
-  const emp = DEMO_EMPLOYEES_LIST.find((e) => e.id === employeeId);
+  const emp = await resolveOrgEmployeeProfile(membership.organizationId, employeeId);
+  if (process.env.DATABASE_URL && !emp) {
+    res.status(404).json({ error: "Employee record not found in your organization." });
+    return;
+  }
   const calendar = await resolveEffectiveWorkCalendar(
     membership.organizationId,
     emp?.location ?? null,
@@ -228,9 +288,13 @@ router.post("/attendance/clock-in", async (req: Request, res: Response) => {
     hasOpenShift = existingRows.some((r) => !r.clockOut);
   }
 
-  const anomalyFlag = hasOpenShift
-    ? "Duplicate active clock-in detected for same shift date"
-    : null;
+  if (hasOpenShift) {
+    res.status(409).json({
+      error: "Duplicate active clock-in rejected: you already have an open shift today. Clock out first.",
+      code: "DUPLICATE_ACTIVE_CLOCK_IN",
+    });
+    return;
+  }
 
   const isLate = timeStr > calendar.shiftStartTime;
 
@@ -238,7 +302,7 @@ router.post("/attendance/clock-in", async (req: Request, res: Response) => {
     id: `att_${Date.now()}`,
     organizationId: membership.organizationId,
     employeeId,
-    employeeName: emp ? `${emp.firstName} ${emp.lastName}` : "Employee",
+    employeeName: emp?.fullName ?? "Employee",
     departmentName: emp?.departmentName || "Operations",
     date: dateStr,
     shift: sanitizeText(shift, 80),
@@ -246,26 +310,47 @@ router.post("/attendance/clock-in", async (req: Request, res: Response) => {
     clockOut: null,
     status: isLate ? "late" : "on_time",
     overtimeHours: 0,
-    anomalyFlag,
+    anomalyFlag: null,
   };
 
   if (!process.env.DATABASE_URL) {
     ATTENDANCE_RECORDS.unshift(newRecord);
   } else {
-    const [created] = await db
-      .insert(attendanceRecordsTable)
-      .values({
-        organizationId: membership.organizationId,
-        employeeId: newRecord.employeeId,
-        date: newRecord.date,
-        shift: newRecord.shift,
-        clockIn: newRecord.clockIn,
-        status: newRecord.status,
-        overtimeHours: 0,
-        anomalyFlag,
-      })
-      .returning();
-    newRecord.id = created!.id;
+    const inserted = await db.transaction(async (tx) => {
+      const checkOpen = await tx
+        .select({ id: attendanceRecordsTable.id, clockOut: attendanceRecordsTable.clockOut })
+        .from(attendanceRecordsTable)
+        .where(
+          and(
+            eq(attendanceRecordsTable.organizationId, membership.organizationId),
+            eq(attendanceRecordsTable.employeeId, employeeId),
+            eq(attendanceRecordsTable.date, dateStr),
+          ),
+        );
+      if (checkOpen.some((r) => !r.clockOut)) return null;
+      const [created] = await tx
+        .insert(attendanceRecordsTable)
+        .values({
+          organizationId: membership.organizationId,
+          employeeId: newRecord.employeeId,
+          date: newRecord.date,
+          shift: newRecord.shift,
+          clockIn: newRecord.clockIn,
+          status: newRecord.status,
+          overtimeHours: 0,
+          anomalyFlag: null,
+        })
+        .returning();
+      return created!;
+    });
+    if (!inserted) {
+      res.status(409).json({
+        error: "Duplicate active clock-in rejected under concurrent request protection.",
+        code: "DUPLICATE_ACTIVE_CLOCK_IN",
+      });
+      return;
+    }
+    newRecord.id = inserted.id;
   }
 
   await recordAuditEvent({
@@ -293,7 +378,7 @@ router.post("/attendance/clock-out", async (req: Request, res: Response) => {
   }
   const employeeId = resolved.employeeId;
 
-  const emp = DEMO_EMPLOYEES_LIST.find((e) => e.id === employeeId);
+  const emp = await resolveOrgEmployeeProfile(membership.organizationId, employeeId);
   const calendar = await resolveEffectiveWorkCalendar(
     membership.organizationId,
     emp?.location ?? null,
@@ -357,11 +442,25 @@ router.get("/attendance/corrections", async (req: Request, res: Response) => {
     membership.organizationId,
     filterEmpId,
   );
-  const empMap = new Map(
-    DEMO_EMPLOYEES_LIST.map((e) => [e.id, `${e.firstName} ${e.lastName}`]),
-  );
+  const empMap = new Map<string, string>();
+  if (process.env.DATABASE_URL) {
+    const dbEmployees = await db
+      .select({
+        id: employeesTable.id,
+        firstName: employeesTable.firstName,
+        lastName: employeesTable.lastName,
+      })
+      .from(employeesTable)
+      .where(eq(employeesTable.organizationId, membership.organizationId));
+    for (const emp of dbEmployees) {
+      empMap.set(emp.id, `${emp.firstName} ${emp.lastName}`);
+    }
+  } else {
+    for (const emp of DEMO_EMPLOYEES_LIST) {
+      empMap.set(emp.id, `${emp.firstName} ${emp.lastName}`);
+    }
+  }
 
-  // Merge legacy seed only in demo mode if no persisted corrections yet match its ID
   const enriched = persisted.map((c) => ({
     ...c,
     employeeName: empMap.get(c.employeeId) ?? c.employeeId,
@@ -399,10 +498,13 @@ router.post("/attendance/corrections", async (req: Request, res: Response) => {
       requestedClockOut: requestedClockOut ? sanitizeText(requestedClockOut, 10) : null,
       reason: sanitizeText(reason, 400),
     });
-    const emp = DEMO_EMPLOYEES_LIST.find((e) => e.id === resolved.employeeId);
+    const empProfile = await resolveOrgEmployeeProfile(
+      membership.organizationId,
+      resolved.employeeId,
+    );
     res.status(201).json({
       ...created,
-      employeeName: emp ? `${emp.firstName} ${emp.lastName}` : created.employeeId,
+      employeeName: empProfile ? empProfile.fullName : created.employeeId,
     });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : "Invalid correction." });

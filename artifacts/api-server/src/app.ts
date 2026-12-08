@@ -8,12 +8,89 @@ import router from "./routes";
 import { validateRuntimeEnvironment } from "./config/env";
 import { logger } from "./lib/logger";
 import { applySecurityHeaders, createRateLimiter } from "./lib/security";
+import { resolveSessionFromToken } from "./lib/authService";
+import { CSRF_COOKIE_NAME, readCookie, SESSION_COOKIE_NAME } from "./routes/auth";
 import {
   CLERK_PROXY_PATH,
   clerkProxyMiddleware,
   getClerkProxyHost,
 } from "./middlewares/clerkProxyMiddleware";
 import { isDemoAuthPermitted } from "./middlewares/peopleosAccess";
+
+const CSRF_SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+const CSRF_EXEMPT_API_PATHS = new Set([
+  "/auth/login",
+  "/auth/logout",
+  "/auth/forgot-password",
+  "/auth/reset-password",
+  "/auth/accept-invite",
+  "/demo-access",
+  "/payroll/mpesa/callback",
+  "/payroll/mpesa/timeout",
+]);
+
+export async function verifyCsrfProtection(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+): Promise<void> {
+  if (CSRF_SAFE_METHODS.has(req.method.toUpperCase())) {
+    next();
+    return;
+  }
+  if (CSRF_EXEMPT_API_PATHS.has(req.path)) {
+    next();
+    return;
+  }
+  const sidCookie = readCookie(req, SESSION_COOKIE_NAME);
+  if (!sidCookie || req.headers.authorization?.startsWith("Bearer ")) {
+    next();
+    return;
+  }
+
+  const session = await resolveSessionFromToken(sidCookie);
+  if (!session) {
+    next();
+    return;
+  }
+
+  const headerToken = req.headers["x-csrf-token"];
+  const submittedToken = Array.isArray(headerToken) ? headerToken[0] : headerToken;
+  const csrfCookie = readCookie(req, CSRF_COOKIE_NAME);
+
+  if (
+    typeof submittedToken !== "string" ||
+    typeof csrfCookie !== "string" ||
+    submittedToken.length !== session.csrfSecret.length
+  ) {
+    res.status(403).json({
+      error: "CSRF token missing or invalid for cookie-authenticated mutation.",
+      code: "CSRF_VALIDATION_FAILED",
+      correlationId: req.correlationId,
+    });
+    return;
+  }
+
+  const submittedBuf = Buffer.from(submittedToken, "utf8");
+  const cookieBuf = Buffer.from(csrfCookie, "utf8");
+  const expectedBuf = Buffer.from(session.csrfSecret, "utf8");
+
+  const valid =
+    submittedBuf.length === expectedBuf.length &&
+    cookieBuf.length === expectedBuf.length &&
+    crypto.timingSafeEqual(submittedBuf, expectedBuf) &&
+    crypto.timingSafeEqual(cookieBuf, expectedBuf);
+
+  if (!valid) {
+    res.status(403).json({
+      error: "CSRF token mismatch for cookie-authenticated mutation.",
+      code: "CSRF_VALIDATION_FAILED",
+      correlationId: req.correlationId,
+    });
+    return;
+  }
+  next();
+}
 
 declare global {
   namespace Express {
@@ -106,6 +183,8 @@ app.use(
       "Authorization",
       "X-Correlation-Id",
       "X-Request-Id",
+      "X-CSRF-Token",
+      "X-Demo-Passcode",
       "X-PeopleOS-Org-Id",
       "X-PeopleOS-User-Id",
       "X-PeopleOS-Role",
@@ -214,6 +293,7 @@ app.use(
   }),
 );
 
+app.use("/api", verifyCsrfProtection);
 app.use("/api", router);
 
 // Global standardized & sanitized error handler

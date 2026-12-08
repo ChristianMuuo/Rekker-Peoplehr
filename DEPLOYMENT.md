@@ -9,7 +9,7 @@ Enterprise AI-powered Human Capital Management and Workforce ERP foundation plat
 - **`artifacts/peopleos`** — React 19 + TypeScript + Vite SPA preserving the Rekker Crimson `#C71D1D` identity, Recharts visualizations, dark/light theme support, `Cmd/Ctrl+K` quick navigation, Employee 360° profile view, System Diagnostics (`/diagnostics`), and strict error boundaries (`custom-fetch.ts` never hides real HTTP `4xx`/`5xx` server errors).
 - **`artifacts/api-server`** — Express 5 modular backend (`build.mjs` bundles cleanly into `dist/index.mjs`), with fail-closed startup configuration (`src/config/env.ts`), centralized RBAC & IDOR object permissions (`src/lib/authorization.ts`), AES-256-GCM key-ring encryption (`enc:v2` + legacy `enc:v1` rotation support), ODPC PII masking & log redaction, strict CORS origin allowlisting, X-Correlation-Id propagation, sliding-window rate limiting, fail-closed critical audit persistence (`AuditPersistenceError`), Kenya payroll engine (`kenyaPayrollEngine.ts`), Safaricom Daraja M-Pesa B2C service (`mpesaService.ts`), Multi-Agent orchestrator (`src/ai/`), Python ML bridge (`mlBridge.ts`), and `/api/healthz`, `/api/readyz`, `/api/admin/diagnostics`.
 - **`services/ml-engine`** — Python Scikit-learn & XGBoost predictive engine (`cli.py` + `ml_http_server.py`) providing 8 models (Attrition XGBoost, Ridge Workforce Demand Forecast, TF-IDF Candidate-Job Matching, IsolationForest Payroll & Attendance Anomaly Detection, Skills-Gap Readiness, Sentiment Lexicon Scoring, and Performance Trends). Missing training cohorts are explicitly flagged (`INSUFFICIENT_DATA` / `SIMULATED_DEMO_BASELINE`).
-- **`lib/db`** — PostgreSQL + Drizzle ORM schema (`src/schema/peopleos.ts`), cached connection pool with health probes & graceful `closeDbPool()`, and sequential SQL migrations (`0001_enterprise_hrms.sql`, `0002_peopleos_enterprise_upgrades.sql`, `0003_phase1_enterprise_foundation.sql`).
+- **`lib/db`** — PostgreSQL + Drizzle ORM schema (`src/schema/peopleos.ts`, `phase2CoreHr.ts`, `hrOperations.ts`, `phase4WorkforceErp.ts`, `phase5AiGovernance.ts`, `productionCore.ts`, `rekkerTrade.ts`), cached connection pool with health probes & graceful `closeDbPool()`, and sequential SQL migrations (`0000_peopleos_base_core.sql` through `0009_enterprise_transformation.sql`).
 
 ---
 
@@ -70,10 +70,8 @@ services/ml-engine/.venv/Scripts/pip install -r services/ml-engine/requirements.
 # Development push via Drizzle Kit
 pnpm --filter @workspace/db run push
 
-# Production sequential SQL migrations on PostgreSQL
-psql "$DATABASE_URL" -f lib/db/migrations/0001_enterprise_hrms.sql
-psql "$DATABASE_URL" -f lib/db/migrations/0002_peopleos_enterprise_upgrades.sql
-psql "$DATABASE_URL" -f lib/db/migrations/0003_phase1_enterprise_foundation.sql
+# Production sequential SQL migrations on PostgreSQL (0000 through 0009)
+for f in lib/db/migrations/*.sql; do psql "$DATABASE_URL" -f "$f"; done
 
 # Optional seed (synthetic @rekker-demo.invalid workspace; leave policies start empty by default)
 pnpm --filter @workspace/db run seed

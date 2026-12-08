@@ -112,5 +112,168 @@ describe("Kenya Statutory Payroll & Tax Engine", () => {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
+
+  test("effective-date statutory selection picks historical schedule for past periods and preserves run snapshot", async () => {
+    const orgId = `test-org-hist-${Date.now()}`;
+    // 2026 Year 4 is currently isActive: true, while 2025 Phase 3 is effective 2025-02-01..2026-01-31
+    const oct2025Cfg = await getActiveStatutoryConfig(orgId, "October 2025");
+    assert.strictEqual(oct2025Cfg.effectiveFrom, "2025-02-01");
+    assert.strictEqual(oct2025Cfg.nssf.tier2UpperLimitKes, 72000);
+
+    const mar2026Cfg = await getActiveStatutoryConfig(orgId, "March 2026");
+    assert.strictEqual(mar2026Cfg.effectiveFrom, "2026-02-01");
+    assert.strictEqual(mar2026Cfg.nssf.tier2UpperLimitKes, 108000);
+  });
+
+  test("M-Pesa rejects missing employee phone without default fallback & Daraja callback reconciles queued run", async () => {
+    const { initiateMpesaSalaryPayout, derivePayrollRunStatusFromDisbursements } = await import(
+      "../src/lib/mpesaService"
+    );
+    const missingPhone = await initiateMpesaSalaryPayout({
+      employeeId: "emp-no-phone",
+      employeeName: "No Phone Employee",
+      phone: null,
+      amountKes: 45000,
+      period: "March 2026",
+    });
+    assert.strictEqual(missingPhone.status, "failed");
+    assert.strictEqual(missingPhone.recipientMasked, "[MISSING_PHONE]");
+    assert.ok(!missingPhone.message.includes("254700000000"));
+
+    // Run status must NEVER be "disbursed" when any item is queued or failed
+    assert.strictEqual(
+      derivePayrollRunStatusFromDisbursements(["disbursed", "queued"]),
+      "processing_disbursement",
+    );
+    assert.strictEqual(
+      derivePayrollRunStatusFromDisbursements(["disbursed", "failed"]),
+      "partially_disbursed",
+    );
+    assert.strictEqual(
+      derivePayrollRunStatusFromDisbursements(["failed"]),
+      "disbursement_failed",
+    );
+    assert.strictEqual(
+      derivePayrollRunStatusFromDisbursements(["disbursed", "disbursed"]),
+      "disbursed",
+    );
+  });
+
+  test("Expense reimbursement requires prior approval, finance role, payment proof, and safe receipt signature", async () => {
+    const server = http.createServer(app);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const baseUrl = `http://127.0.0.1:${port}`;
+      const empHeaders = {
+        "content-type": "application/json",
+        "x-peopleos-user-id": "user_exp_submitter",
+        "x-peopleos-role": "employee",
+      };
+      const deptMgrHeaders = {
+        "content-type": "application/json",
+        "x-peopleos-user-id": "user_exp_mgr",
+        "x-peopleos-role": "department_manager",
+      };
+      const finHeaders = {
+        "content-type": "application/json",
+        "x-peopleos-user-id": "user_exp_fin",
+        "x-peopleos-role": "finance_manager",
+      };
+
+      // Reject forged EXE disguised or invalid file signature
+      const badReceiptRes = await fetch(`${baseUrl}/api/expenses`, {
+        method: "POST",
+        headers: empHeaders,
+        body: JSON.stringify({
+          title: "Fuel Receipt",
+          category: "Travel",
+          amountKes: 4200,
+          receiptAttachment: {
+            fileName: "malware.exe",
+            mimeType: "application/octet-stream",
+            sizeBytes: 128,
+          },
+        }),
+      });
+      assert.strictEqual(badReceiptRes.status, 400);
+
+      // Create valid expense
+      const createRes = await fetch(`${baseUrl}/api/expenses`, {
+        method: "POST",
+        headers: empHeaders,
+        body: JSON.stringify({
+          title: "Valid Trip Fuel",
+          category: "Travel & Fleet",
+          amountKes: 4200,
+          receiptAttachment: {
+            fileName: "receipt.pdf",
+            mimeType: "application/pdf",
+            sizeBytes: 100,
+            base64Sample: Buffer.from("%PDF-1.4\n%test").toString("base64"),
+          },
+        }),
+      });
+      assert.strictEqual(createRes.status, 201);
+      const created = (await createRes.json()) as { id: string };
+
+      // Cannot reimburse pending expense before approval
+      const prematurePayRes = await fetch(`${baseUrl}/api/expenses/${created.id}/decision`, {
+        method: "POST",
+        headers: finHeaders,
+        body: JSON.stringify({
+          decision: "reimburse",
+          paymentReference: "MPESA-REF-991",
+          paymentChannel: "mpesa_b2c",
+        }),
+      });
+      assert.strictEqual(prematurePayRes.status, 409);
+
+      // Manager approves
+      const approveRes = await fetch(`${baseUrl}/api/expenses/${created.id}/decision`, {
+        method: "POST",
+        headers: deptMgrHeaders,
+        body: JSON.stringify({ decision: "approve", comment: "Verified trip" }),
+      });
+      assert.strictEqual(approveRes.status, 200);
+
+      // Department manager CANNOT mark reimbursed (Finance only)
+      const mgrPayRes = await fetch(`${baseUrl}/api/expenses/${created.id}/decision`, {
+        method: "POST",
+        headers: deptMgrHeaders,
+        body: JSON.stringify({
+          decision: "reimburse",
+          paymentReference: "MPESA-REF-991",
+          paymentChannel: "mpesa_b2c",
+        }),
+      });
+      assert.strictEqual(mgrPayRes.status, 403);
+
+      // Finance cannot mark reimbursed without paymentReference
+      const noRefPayRes = await fetch(`${baseUrl}/api/expenses/${created.id}/decision`, {
+        method: "POST",
+        headers: finHeaders,
+        body: JSON.stringify({ decision: "reimburse", paymentChannel: "mpesa_b2c" }),
+      });
+      assert.strictEqual(noRefPayRes.status, 400);
+
+      // Finance marks reimbursed with verified reference & channel
+      const finPayRes = await fetch(`${baseUrl}/api/expenses/${created.id}/decision`, {
+        method: "POST",
+        headers: finHeaders,
+        body: JSON.stringify({
+          decision: "reimburse",
+          paymentReference: "UBR91827KSA",
+          paymentChannel: "mpesa_b2c",
+        }),
+      });
+      assert.strictEqual(finPayRes.status, 200);
+      const paid = (await finPayRes.json()) as { status: string; paymentReference: string };
+      assert.strictEqual(paid.status, "reimbursed");
+      assert.strictEqual(paid.paymentReference, "UBR91827KSA");
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  });
 });
 

@@ -29,6 +29,14 @@ import {
 } from "@workspace/db";
 import { recordAuditEvent } from "../lib/auditService";
 import { adviseOnLeaveRequest, type LeaveRecommendation } from "../lib/leaveAdvisor";
+import {
+  daysToHundredths,
+  ensureLeaveBalanceInitialized,
+  hundredthsToWholeDays,
+  listLeaveLedgerEntries,
+  postLeaveLedgerTransaction,
+  validateKenyaStatutoryLeaveFloor,
+} from "../services/leaveLedgerService";
 import { DEMO_DEPARTMENTS_LIST, DEMO_EMPLOYEES_LIST } from "./peopleos";
 import {
   countCalendarWorkingDays,
@@ -728,54 +736,65 @@ router.get("/leave-balances", async (req, res): Promise<void> => {
       (p) => p.organizationId === membership.organizationId,
     ).sort((a, b) => a.name.localeCompare(b.name));
 
-    const balances = permittedDemoEmployees.flatMap((employee) =>
-      policies.map((policy) => {
-        const relevantRequests = DEMO_LEAVE_STORE.filter(
-          (request) =>
-            request.employeeId === employee.id &&
-            request.leaveType === policy.code &&
-            (request.status === "approved" || request.status === "pending"),
-        );
-        const usedDays = relevantRequests
-          .filter((request) => request.status === "approved")
-          .reduce(
-            (total, request) =>
-              total +
-              businessDaysForYear(
-                dateOnly(request.startDate),
-                dateOnly(request.endDate),
-                year,
-              ),
-            0,
+    const balances = await Promise.all(
+      permittedDemoEmployees.flatMap((employee) =>
+        policies.map(async (policy) => {
+          const relevantRequests = DEMO_LEAVE_STORE.filter(
+            (request) =>
+              request.employeeId === employee.id &&
+              request.leaveType === policy.code &&
+              (request.status === "approved" || request.status === "pending"),
           );
-        const pendingDays = relevantRequests
-          .filter((request) => request.status === "pending")
-          .reduce(
-            (total, request) =>
-              total +
-              businessDaysForYear(
-                dateOnly(request.startDate),
-                dateOnly(request.endDate),
-                year,
-              ),
-            0,
-          );
-        const accruedDays = accruedDaysForYear(policy, year, new Date());
-        return {
-          employeeId: employee.id,
-          employeeName: `${employee.firstName} ${employee.lastName}`,
-          leaveType: policy.code,
-          leaveTypeName: policy.name,
-          year,
-          entitlementDays: policy.entitlementDays,
-          accruedDays,
-          usedDays,
-          pendingDays,
-          remainingDays: accruedDays - usedDays - pendingDays,
-          accrualMethod: policy.accrualMethod,
-          active: policy.active,
-        };
-      }),
+          const initialUsedDays = relevantRequests
+            .filter((request) => request.status === "approved")
+            .reduce(
+              (total, request) =>
+                total +
+                businessDaysForYear(
+                  dateOnly(request.startDate),
+                  dateOnly(request.endDate),
+                  year,
+                ),
+              0,
+            );
+          const initialPendingDays = relevantRequests
+            .filter((request) => request.status === "pending")
+            .reduce(
+              (total, request) =>
+                total +
+                businessDaysForYear(
+                  dateOnly(request.startDate),
+                  dateOnly(request.endDate),
+                  year,
+                ),
+              0,
+            );
+          const ledgerBal = await ensureLeaveBalanceInitialized({
+            organizationId: membership.organizationId,
+            employeeId: employee.id,
+            leaveTypeCode: policy.code,
+            leaveYear: year,
+            entitlementDays: policy.entitlementDays,
+            accrualMethod: policy.accrualMethod,
+            initialUsedDays,
+            initialPendingDays,
+          });
+          return {
+            employeeId: employee.id,
+            employeeName: `${employee.firstName} ${employee.lastName}`,
+            leaveType: policy.code,
+            leaveTypeName: policy.name,
+            year,
+            entitlementDays: hundredthsToWholeDays(ledgerBal.entitledHundredths),
+            accruedDays: hundredthsToWholeDays(ledgerBal.accruedHundredths),
+            usedDays: hundredthsToWholeDays(ledgerBal.usedHundredths),
+            pendingDays: hundredthsToWholeDays(ledgerBal.pendingHundredths),
+            remainingDays: hundredthsToWholeDays(ledgerBal.availableHundredths),
+            accrualMethod: policy.accrualMethod,
+            active: policy.active,
+          };
+        }),
+      ),
     );
     res.json(ListLeaveBalancesResponse.parse(balances));
     return;
@@ -891,43 +910,54 @@ router.get("/leave-balances", async (req, res): Promise<void> => {
       `${employee.firstName} ${employee.lastName}`,
     ]),
   );
-  const balances = permittedEmployees.flatMap((employee) =>
-    policies.map((policy) => {
-      const relevantRequests = requests.filter(
-        (request) =>
-          request.employeeId === employee.id &&
-          request.leaveType === policy.code,
-      );
-      const usedDays = relevantRequests
-        .filter((request) => request.status === "approved")
-        .reduce(
-          (total, request) =>
-            total + businessDaysForYear(request.startDate, request.endDate, year),
-          0,
+  const balances = await Promise.all(
+    permittedEmployees.flatMap((employee) =>
+      policies.map(async (policy) => {
+        const relevantRequests = requests.filter(
+          (request) =>
+            request.employeeId === employee.id &&
+            request.leaveType === policy.code,
         );
-      const pendingDays = relevantRequests
-        .filter((request) => request.status === "pending")
-        .reduce(
-          (total, request) =>
-            total + businessDaysForYear(request.startDate, request.endDate, year),
-          0,
-        );
-      const accruedDays = accruedDaysForYear(policy, year, new Date());
-      return {
-        employeeId: employee.id,
-        employeeName: employeesById.get(employee.id) ?? "Employee",
-        leaveType: policy.code,
-        leaveTypeName: policy.name,
-        year,
-        entitlementDays: policy.entitlementDays,
-        accruedDays,
-        usedDays,
-        pendingDays,
-        remainingDays: accruedDays - usedDays - pendingDays,
-        accrualMethod: policy.accrualMethod,
-        active: policy.active,
-      };
-    }),
+        const initialUsedDays = relevantRequests
+          .filter((request) => request.status === "approved")
+          .reduce(
+            (total, request) =>
+              total + businessDaysForYear(request.startDate, request.endDate, year),
+            0,
+          );
+        const initialPendingDays = relevantRequests
+          .filter((request) => request.status === "pending")
+          .reduce(
+            (total, request) =>
+              total + businessDaysForYear(request.startDate, request.endDate, year),
+            0,
+          );
+        const ledgerBal = await ensureLeaveBalanceInitialized({
+          organizationId: membership.organizationId,
+          employeeId: employee.id,
+          leaveTypeCode: policy.code,
+          leaveYear: year,
+          entitlementDays: policy.entitlementDays,
+          accrualMethod: policy.accrualMethod,
+          initialUsedDays,
+          initialPendingDays,
+        });
+        return {
+          employeeId: employee.id,
+          employeeName: employeesById.get(employee.id) ?? "Employee",
+          leaveType: policy.code,
+          leaveTypeName: policy.name,
+          year,
+          entitlementDays: hundredthsToWholeDays(ledgerBal.entitledHundredths),
+          accruedDays: hundredthsToWholeDays(ledgerBal.accruedHundredths),
+          usedDays: hundredthsToWholeDays(ledgerBal.usedHundredths),
+          pendingDays: hundredthsToWholeDays(ledgerBal.pendingHundredths),
+          remainingDays: hundredthsToWholeDays(ledgerBal.availableHundredths),
+          accrualMethod: policy.accrualMethod,
+          active: policy.active,
+        };
+      }),
+    ),
   );
   res.json(ListLeaveBalancesResponse.parse(balances));
 });
@@ -1049,6 +1079,21 @@ router.post("/leave-requests", async (req, res): Promise<void> => {
       isDemo: true,
     };
     DEMO_LEAVE_STORE.unshift(newReq);
+    const reqYear = Number(startDate.slice(0, 4)) || new Date().getUTCFullYear();
+    await postLeaveLedgerTransaction({
+      organizationId: membership.organizationId,
+      employeeId: demoEmp.id,
+      leaveTypeCode: policy.code,
+      leaveYear: reqYear,
+      entryType: "pending_reservation",
+      deltaHundredths: daysToHundredths(days),
+      leaveRequestId: newReq.id,
+      reason: `Reserved ${days} day(s) for pending ${policy.name} request (${startDate}..${endDate})`,
+      idempotencyKey: `reserve-${newReq.id}`,
+      createdByUserId: membership.userId,
+      entitlementDays: policy.entitlementDays,
+      accrualMethod: policy.accrualMethod,
+    });
     await recordAuditEvent({
       organizationId: membership.organizationId,
       actorUserId: membership.userId,
@@ -1193,6 +1238,22 @@ router.post("/leave-requests", async (req, res): Promise<void> => {
       })
       .returning();
     if (!created) return { kind: "insert_failed" as const };
+    const reqYear = Number(startDate.slice(0, 4)) || new Date().getUTCFullYear();
+    await postLeaveLedgerTransaction({
+      organizationId: organization.id,
+      employeeId: employee.id,
+      leaveTypeCode: policy.code,
+      leaveYear: reqYear,
+      entryType: "pending_reservation",
+      deltaHundredths: daysToHundredths(days),
+      leaveRequestId: created.id,
+      reason: `Reserved ${days} day(s) for pending ${policy.name} request (${startDate}..${endDate})`,
+      idempotencyKey: `reserve-${created.id}`,
+      createdByUserId: membership.userId,
+      entitlementDays: policy.entitlementDays,
+      accrualMethod: policy.accrualMethod,
+      tx: tx as unknown as typeof db,
+    });
     await tx.insert(auditEventsTable).values({
       organizationId: organization.id,
       actorUserId: membership.userId,
@@ -1377,6 +1438,40 @@ router.post(
       target.decisionComment = body.data.comment ?? null;
       target.decidedAt = new Date();
       target.approverId = membership.userId;
+      const decYear = Number(dateOnly(target.startDate).slice(0, 4)) || new Date().getUTCFullYear();
+      const policyObj = DEMO_LEAVE_POLICIES.find(
+        (p) => p.organizationId === membership.organizationId && p.code === target.leaveType,
+      );
+      await postLeaveLedgerTransaction({
+        organizationId: membership.organizationId,
+        employeeId: target.employeeId,
+        leaveTypeCode: target.leaveType,
+        leaveYear: decYear,
+        entryType: "reservation_release",
+        deltaHundredths: -daysToHundredths(target.days),
+        leaveRequestId: target.id,
+        reason: `Released pending reservation on ${nextStatus} leave request`,
+        idempotencyKey: `rel-${nextStatus}-${target.id}`,
+        createdByUserId: membership.userId,
+        entitlementDays: policyObj?.entitlementDays ?? 21,
+        accrualMethod: policyObj?.accrualMethod ?? "annual",
+      });
+      if (nextStatus === "approved") {
+        await postLeaveLedgerTransaction({
+          organizationId: membership.organizationId,
+          employeeId: target.employeeId,
+          leaveTypeCode: target.leaveType,
+          leaveYear: decYear,
+          entryType: "approved_deduction",
+          deltaHundredths: daysToHundredths(target.days),
+          leaveRequestId: target.id,
+          reason: `Deducted ${target.days} approved ${target.leaveType} leave day(s)`,
+          idempotencyKey: `approve-${target.id}`,
+          createdByUserId: membership.userId,
+          entitlementDays: policyObj?.entitlementDays ?? 21,
+          accrualMethod: policyObj?.accrualMethod ?? "annual",
+        });
+      }
       try {
         await recordAuditEvent({
           organizationId: membership.organizationId,
@@ -1499,6 +1594,35 @@ router.post(
         )
         .returning();
       if (!result) return null;
+      const decYear = Number(dateOnly(request.startDate).slice(0, 4)) || new Date().getUTCFullYear();
+      await postLeaveLedgerTransaction({
+        organizationId: membership.organizationId,
+        employeeId: request.employeeId,
+        leaveTypeCode: request.leaveType,
+        leaveYear: decYear,
+        entryType: "reservation_release",
+        deltaHundredths: -daysToHundredths(request.days),
+        leaveRequestId: request.id,
+        reason: `Released pending reservation on ${status} leave request`,
+        idempotencyKey: `rel-${status}-${request.id}`,
+        createdByUserId: membership.userId,
+        tx: tx as unknown as typeof db,
+      });
+      if (status === "approved") {
+        await postLeaveLedgerTransaction({
+          organizationId: membership.organizationId,
+          employeeId: request.employeeId,
+          leaveTypeCode: request.leaveType,
+          leaveYear: decYear,
+          entryType: "approved_deduction",
+          deltaHundredths: daysToHundredths(request.days),
+          leaveRequestId: request.id,
+          reason: `Deducted ${request.days} approved ${request.leaveType} leave day(s)`,
+          idempotencyKey: `approve-${request.id}`,
+          createdByUserId: membership.userId,
+          tx: tx as unknown as typeof db,
+        });
+      }
       await tx.insert(auditEventsTable).values({
         organizationId: membership.organizationId,
         actorUserId: membership.userId,
@@ -2048,6 +2172,19 @@ router.post("/leave-requests/:requestId/cancel", async (req, res): Promise<void>
     const prevStatus = target.status;
     target.status = "cancelled";
     target.decidedAt = new Date();
+    const cancelYear = Number(dateOnly(target.startDate).slice(0, 4)) || new Date().getUTCFullYear();
+    await postLeaveLedgerTransaction({
+      organizationId: membership.organizationId,
+      employeeId: target.employeeId,
+      leaveTypeCode: target.leaveType,
+      leaveYear: cancelYear,
+      entryType: prevStatus === "approved" ? "cancellation_reversal" : "reservation_release",
+      deltaHundredths: -daysToHundredths(target.days),
+      leaveRequestId: target.id,
+      reason: `Reversed ${prevStatus} leave request (${target.days} days) upon cancellation`,
+      idempotencyKey: `cancel-${target.id}`,
+      createdByUserId: membership.userId,
+    });
     try {
       await recordAuditEvent({
         organizationId: membership.organizationId,
@@ -2109,6 +2246,20 @@ router.post("/leave-requests/:requestId/cancel", async (req, res): Promise<void>
       )
       .returning();
     if (!result) return null;
+    const cancelYear = Number(dateOnly(request.startDate).slice(0, 4)) || new Date().getUTCFullYear();
+    await postLeaveLedgerTransaction({
+      organizationId: membership.organizationId,
+      employeeId: request.employeeId,
+      leaveTypeCode: request.leaveType,
+      leaveYear: cancelYear,
+      entryType: request.status === "approved" ? "cancellation_reversal" : "reservation_release",
+      deltaHundredths: -daysToHundredths(request.days),
+      leaveRequestId: request.id,
+      reason: `Reversed ${request.status} leave request (${request.days} days) upon cancellation`,
+      idempotencyKey: `cancel-${request.id}`,
+      createdByUserId: membership.userId,
+      tx: tx as unknown as typeof db,
+    });
     await tx.insert(auditEventsTable).values({
       organizationId: membership.organizationId,
       actorUserId: membership.userId,
@@ -2209,6 +2360,256 @@ router.post("/leave/requests/preview", async (req, res): Promise<void> => {
       status: r.status,
     })),
     recommendation,
+  });
+});
+
+async function fetchLeavePoliciesForOrg(organizationId: string): Promise<
+  Array<{
+    id: string;
+    code: string;
+    name: string;
+    entitlementDays: number;
+    accrualMethod: string;
+    active: boolean;
+  }>
+> {
+  if (!process.env.DATABASE_URL) {
+    return DEMO_LEAVE_POLICIES.filter(
+      (p) => p.organizationId === organizationId || p.organizationId === "rekker-demo",
+    );
+  }
+  const rows = await db
+    .select()
+    .from(leavePoliciesTable)
+    .where(eq(leavePoliciesTable.organizationId, organizationId))
+    .orderBy(leavePoliciesTable.name);
+  return rows;
+}
+
+// GET /api/leave/ledger — Append-only leave entitlement and deduction ledger
+router.get("/leave/ledger", async (req, res) => {
+  const membership = await ensureMembership(req, res);
+  if (!membership) return;
+
+  const privilegedLedgerRoles: readonly string[] = [
+    PEOPLEOS_ROLES.hrAdmin,
+    PEOPLEOS_ROLES.hrManager,
+    PEOPLEOS_ROLES.systemAdmin,
+    PEOPLEOS_ROLES.departmentManager,
+    PEOPLEOS_ROLES.auditor,
+  ];
+  const isPrivileged = privilegedLedgerRoles.includes(membership.role);
+
+  const requestedEmployeeId =
+    typeof req.query.employeeId === "string" && req.query.employeeId.trim()
+      ? req.query.employeeId.trim()
+      : undefined;
+
+  if (!isPrivileged && !membership.employeeId) {
+    res.json({ items: [], total: 0 });
+    return;
+  }
+
+  const scopedEmployeeId = isPrivileged
+    ? requestedEmployeeId
+    : membership.employeeId ?? undefined;
+
+  const leaveYear =
+    typeof req.query.leaveYear === "string" && /^\d{4}$/.test(req.query.leaveYear)
+      ? Number(req.query.leaveYear)
+      : undefined;
+  const limit =
+    typeof req.query.limit === "string" && Number.isFinite(Number(req.query.limit))
+      ? Math.max(1, Math.min(500, Number(req.query.limit)))
+      : 100;
+
+  const items = await listLeaveLedgerEntries({
+    organizationId: membership.organizationId,
+    employeeId: scopedEmployeeId,
+    leaveYear,
+    limit,
+  });
+
+  res.json({ items, total: items.length });
+});
+
+// POST /api/leave/ledger/adjust — Admin append-only opening balance / carry-forward / adjustment entry
+router.post("/leave/ledger/adjust", async (req, res) => {
+  const membership = await requireRoles(req, res, [
+    PEOPLEOS_ROLES.hrAdmin,
+    PEOPLEOS_ROLES.hrManager,
+    PEOPLEOS_ROLES.systemAdmin,
+  ]);
+  if (!membership) return;
+
+  const {
+    employeeId,
+    leaveTypeCode,
+    leaveYear,
+    entryType = "adjustment",
+    deltaDays,
+    reason,
+    idempotencyKey,
+  } = req.body ?? {};
+
+  if (!employeeId || typeof employeeId !== "string") {
+    res.status(400).json({ error: "employeeId is required." });
+    return;
+  }
+  if (!leaveTypeCode || typeof leaveTypeCode !== "string") {
+    res.status(400).json({ error: "leaveTypeCode is required." });
+    return;
+  }
+  const numericYear = Number(leaveYear ?? new Date().getUTCFullYear());
+  if (!Number.isInteger(numericYear) || numericYear < 2000 || numericYear > 2100) {
+    res.status(400).json({ error: "Valid leaveYear is required." });
+    return;
+  }
+  const numericDeltaDays = Number(deltaDays);
+  if (!Number.isFinite(numericDeltaDays) || numericDeltaDays === 0) {
+    res.status(400).json({ error: "Non-zero deltaDays is required." });
+    return;
+  }
+  if (!reason || typeof reason !== "string" || reason.trim().length < 5) {
+    res.status(400).json({ error: "Audit reason (at least 5 characters) is required." });
+    return;
+  }
+
+  const allowedTypes = [
+    "opening_balance",
+    "annual_entitlement",
+    "monthly_accrual",
+    "carry_forward_credit",
+    "adjustment",
+    "historical_migration",
+  ] as const;
+  const resolvedEntryType = allowedTypes.includes(
+    entryType as (typeof allowedTypes)[number],
+  )
+    ? (entryType as (typeof allowedTypes)[number])
+    : null;
+  if (!resolvedEntryType) {
+    res.status(400).json({
+      error: `entryType must be one of: ${allowedTypes.join(", ")}.`,
+    });
+    return;
+  }
+
+  const policies = await fetchLeavePoliciesForOrg(membership.organizationId);
+  const matchedPolicy = policies.find(
+    (p) =>
+      p.code.toLowerCase() === leaveTypeCode.trim().toLowerCase() ||
+      p.name.toLowerCase() === leaveTypeCode.trim().toLowerCase(),
+  );
+
+  const resolvedTypeCode = matchedPolicy?.code ?? leaveTypeCode.trim().toLowerCase();
+  const txResult = await postLeaveLedgerTransaction({
+    organizationId: membership.organizationId,
+    employeeId: employeeId.trim(),
+    leaveTypeCode: resolvedTypeCode,
+    leaveYear: numericYear,
+    entryType: resolvedEntryType,
+    deltaHundredths: daysToHundredths(numericDeltaDays),
+    reason: reason.trim().slice(0, 400),
+    idempotencyKey:
+      typeof idempotencyKey === "string" && idempotencyKey.trim()
+        ? idempotencyKey.trim().slice(0, 120)
+        : `manual-${membership.userId}-${crypto.randomUUID()}`,
+    createdByUserId: membership.userId,
+    entitlementDays: matchedPolicy?.entitlementDays ?? 21,
+    accrualMethod: matchedPolicy?.accrualMethod ?? "annual",
+  });
+
+  if (txResult.applied) {
+    await recordAuditEvent({
+      organizationId: membership.organizationId,
+      actorUserId: membership.userId,
+      actor: membership.role,
+      action: "leave_ledger_adjusted",
+      targetType: "leave_balance",
+      targetId: `${employeeId.trim()}:${resolvedTypeCode}:${numericYear}`,
+      summary: `${resolvedEntryType} (${numericDeltaDays > 0 ? `+${numericDeltaDays}` : numericDeltaDays}d) for ${employeeId.trim()}: ${reason.trim()}. New available: ${hundredthsToWholeDays(txResult.balance.availableHundredths)}d`,
+    });
+  }
+
+  res.status(txResult.applied ? 201 : 200).json({
+    applied: txResult.applied,
+    balance: {
+      employeeId: txResult.balance.employeeId,
+      leaveTypeCode: txResult.balance.leaveTypeCode,
+      leaveYear: txResult.balance.leaveYear,
+      entitledDays: hundredthsToWholeDays(txResult.balance.entitledHundredths),
+      accruedDays: hundredthsToWholeDays(txResult.balance.accruedHundredths),
+      usedDays: hundredthsToWholeDays(txResult.balance.usedHundredths),
+      pendingDays: hundredthsToWholeDays(txResult.balance.pendingHundredths),
+      availableDays: hundredthsToWholeDays(txResult.balance.availableHundredths),
+      carriedForwardDays: hundredthsToWholeDays(txResult.balance.carriedForwardHundredths),
+    },
+  });
+});
+
+// GET /api/leave/statutory-reference — Verifiable Kenyan Employment Act 2007 statutory rules
+router.get("/leave/statutory-reference", async (req, res) => {
+  const membership = await ensureMembership(req, res);
+  if (!membership) return;
+
+  const sourceUrl =
+    "https://new.kenyalaw.org/akn/ke/act/2007/11/eng%402024-04-26";
+  const policies = await fetchLeavePoliciesForOrg(membership.organizationId);
+  const policyChecks = policies.map((p) => {
+    const check = validateKenyaStatutoryLeaveFloor({
+      name: p.name,
+      code: p.code,
+      entitlementDays: p.entitlementDays,
+    });
+    return {
+      policyId: p.id,
+      code: p.code,
+      name: p.name,
+      entitlementDays: p.entitlementDays,
+      compliant: check.valid,
+      warningCode: check.code,
+      message: check.message,
+    };
+  });
+
+  res.json({
+    jurisdiction: "Kenya",
+    primaryStatute: "Employment Act 2007 (Cap 226)",
+    sourceUrl,
+    requiresLegalReviewOnAmendments: true,
+    statutoryMinimums: [
+      {
+        code: "annual",
+        section: "s.28(1)(a)",
+        minimumDays: 21,
+        unit: "working_days",
+        note: "Not less than 21 working days of leave with full pay after every 12 consecutive months of service.",
+      },
+      {
+        code: "maternity",
+        section: "s.29(1)",
+        minimumDays: 90,
+        unit: "calendar_days",
+        note: "3 months maternity leave with full pay.",
+      },
+      {
+        code: "paternity",
+        section: "s.29(8)",
+        minimumDays: 14,
+        unit: "calendar_days",
+        note: "2 weeks paternity leave with full pay.",
+      },
+      {
+        code: "sick",
+        section: "s.30(1)",
+        minimumDays: 14,
+        unit: "calendar_days",
+        note: "After 2 consecutive months of service: minimum 7 days full pay plus 7 days half pay per 12-month period.",
+        requiresLegalReview: true,
+      },
+    ],
+    configuredPolicyChecks: policyChecks,
   });
 });
 

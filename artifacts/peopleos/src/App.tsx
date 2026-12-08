@@ -1167,28 +1167,108 @@ function LeavePage() {
   </div>;
 }
 
+interface UnifiedInboxItem {
+  id: string;
+  category: 'leave' | 'expense' | 'attendance_correction' | 'recruitment_offer' | 'ai_proposal';
+  title: string;
+  requester: string;
+  employeeName: string;
+  department: string;
+  impactSummary: string;
+  priority: 'normal' | 'high';
+  currentStage: string;
+  submittedAt: string;
+  canApprove: boolean;
+  allowedActions: Array<'approve' | 'reject' | 'request_changes' | 'reimburse' | 'view'>;
+  href: string;
+}
+
 function ApprovalsPage() {
   const approvals = useListApprovals();
   const leaves = useListLeaveRequests({ status: 'pending' });
   const decide = useDecideLeaveRequest();
   const qc = useQueryClient();
   const auth = useGetAuthContext();
-  const refresh = () => { qc.invalidateQueries({ queryKey: getListApprovalsQueryKey() }); qc.invalidateQueries({ queryKey: getListLeaveRequestsQueryKey() }); qc.invalidateQueries({ queryKey: getGetPeopleOsOverviewQueryKey() }); };
+  const [categoryFilter, setCategoryFilter] = useState<'all' | UnifiedInboxItem['category']>('all');
+  const [inboxActionError, setInboxActionError] = useState<string | null>(null);
+  const inboxQuery = useQuery({
+    queryKey: ['approvals-inbox'],
+    queryFn: () => apiGet<{ items: UnifiedInboxItem[]; total: number }>('/api/approvals/inbox'),
+  });
+  const refresh = () => {
+    qc.invalidateQueries({ queryKey: getListApprovalsQueryKey() });
+    qc.invalidateQueries({ queryKey: getListLeaveRequestsQueryKey() });
+    qc.invalidateQueries({ queryKey: getGetPeopleOsOverviewQueryKey() });
+    qc.invalidateQueries({ queryKey: ['approvals-inbox'] });
+  };
+  const decideInboxItem = async (item: UnifiedInboxItem, decision: 'approve' | 'reject' | 'request_changes' | 'reimburse') => {
+    setInboxActionError(null);
+    const needsComment = decision === 'reject' || decision === 'request_changes';
+    const comment = needsComment ? (window.prompt(`Note for ${decision.replaceAll('_', ' ')}:`) ?? '') : '';
+    const paymentReference = decision === 'reimburse' ? (window.prompt('Enter M-Pesa / Bank payment reference for reimbursement:') ?? '') : '';
+    if (decision === 'reimburse' && !paymentReference.trim()) return;
+    try {
+      await apiPost(`/api/approvals/inbox/${item.category}/${item.id}/decision`, {
+        decision,
+        comment: comment.trim() || undefined,
+        ...(decision === 'reimburse' ? { paymentReference: paymentReference.trim(), paymentChannel: 'mpesa_b2c' } : {}),
+      });
+      refresh();
+    } catch (err) {
+      setInboxActionError(err instanceof Error ? err.message : 'Unable to save workflow decision.');
+    }
+  };
   if (approvals.isLoading) return <LoadingScreen label="Loading manager approvals" />;
   if (approvals.isError) return <ErrorState title="Approvals could not load" onRetry={() => approvals.refetch()} />;
-  return <div><PageHeading eyebrow="People operations / Decisions" title="Approvals" description="Manager tasks routed for a decision. Each action updates the originating request." />
-    {auth.data?.canApproveLeave && <div className="mb-4 flex items-center gap-3 rounded-xl border border-[#e8d5b4] bg-[#fbf4e7] p-4" data-testid="notice-approval-permission"><ShieldCheck size={17} className="text-[#8b6417]" /><p className="text-xs leading-5 text-[#6b552b]">Approval actions are governed by your account permissions. The API remains the authority for each decision.</p></div>}
-    {!approvals.data?.length ? <div className="surface"><EmptyState title="No decisions waiting" message="When an item needs your attention, it will appear here." /></div> : <div className="grid gap-3">{approvals.data.map(item => {
-      const req = leaves.data?.find(r => r.id === item.id);
-      return <article className="surface flex flex-col gap-4 p-5 md:flex-row md:items-center" key={item.id} data-testid={`card-approval-${item.id}`}>
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#fae9e7] text-[#b22020]"><BadgeCheck size={18} /></div>
-        <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className="text-sm font-bold text-stone-800">{item.title}</h2><span className="rounded-full bg-stone-100 px-2 py-1 text-[9px] font-bold uppercase text-stone-500">{item.type.replaceAll('_',' ')}</span></div><p className="mt-1 text-xs text-stone-500">Requested by {item.requester} · {formatDate(item.submittedAt)}</p>{req && <p className="mt-2 text-xs text-stone-600">{req.days} days · {formatDate(req.startDate)} to {formatDate(req.endDate)} · {req.reason}</p>}</div>
-        {((item.type as any) === 'leave' || (item.type as any) === 'leave_request') && auth.data?.canApproveLeave && req && <div className="flex gap-2"><button className="btn btn-primary min-h-9 px-3" disabled={decide.isPending} onClick={() => decide.mutate({ requestId: req.id, data: { decision:'approve' } }, { onSuccess: refresh })} data-testid={`button-approval-approve-${item.id}`}><Check size={14} /> Approve</button><button className="btn btn-secondary min-h-9 px-3" disabled={decide.isPending} onClick={() => { const comment = window.prompt('Optional reason for declining this request') ?? ''; decide.mutate({ requestId: req.id, data: { decision:'reject', comment: comment || null } }, { onSuccess: refresh }); }} data-testid={`button-approval-reject-${item.id}`}>Decline</button></div>}
-        {(!req || ((item.type as any) !== 'leave' && (item.type as any) !== 'leave_request')) && <Link href={item.href} className="btn btn-secondary min-h-9" data-testid={`link-approval-open-${item.id}`}>Open item <ArrowRight size={14} /></Link>}
-      </article>;
-    })}</div>}
+  const inboxItems = (inboxQuery.data?.items ?? []).filter(i => categoryFilter === 'all' || i.category === categoryFilter);
+  return <div><PageHeading eyebrow="People operations / Decisions" title="Approvals" description="Unified decision centre across leave, expenses, attendance corrections, recruitment offers, and AI proposals." />
+    {auth.data?.canApproveLeave && <div className="mb-4 flex items-center gap-3 rounded-xl border border-[#e8d5b4] bg-[#fbf4e7] p-4" data-testid="notice-approval-permission"><ShieldCheck size={17} className="text-[#8b6417]" /><p className="text-xs leading-5 text-[#6b552b]">Approval actions are governed by your account permissions and recorded in the immutable audit hash chain.</p></div>}
+    {inboxActionError && <div className="mb-4 rounded-xl border border-[#f2c8c8] bg-[#fdf2f2] px-4 py-3 text-xs text-[#9b1c1c]">{inboxActionError}</div>}
+    {!approvals.data?.length && !inboxItems.length ? <div className="surface"><EmptyState title="No decisions waiting" message="When an item needs your attention, it will appear here." /></div> : <>
+      {approvals.data && approvals.data.length > 0 && <div className="grid gap-3">{approvals.data.map(item => {
+        const req = leaves.data?.find(r => r.id === item.id);
+        return <article className="surface flex flex-col gap-4 p-5 md:flex-row md:items-center" key={item.id} data-testid={`card-approval-${item.id}`}>
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#fae9e7] text-[#b22020]"><BadgeCheck size={18} /></div>
+          <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h2 className="text-sm font-bold text-stone-800">{item.title}</h2><span className="rounded-full bg-stone-100 px-2 py-1 text-[9px] font-bold uppercase text-stone-500">{item.type.replaceAll('_',' ')}</span></div><p className="mt-1 text-xs text-stone-500">Requested by {item.requester} · {formatDate(item.submittedAt)}</p>{req && <p className="mt-2 text-xs text-stone-600">{req.days} days · {formatDate(req.startDate)} to {formatDate(req.endDate)} · {req.reason}</p>}</div>
+          {((item.type as string) === 'leave' || (item.type as string) === 'leave_request') && auth.data?.canApproveLeave && req && <div className="flex gap-2"><button className="btn btn-primary min-h-9 px-3" disabled={decide.isPending} onClick={() => decide.mutate({ requestId: req.id, data: { decision:'approve' } }, { onSuccess: refresh })} data-testid={`button-approval-approve-${item.id}`}><Check size={14} /> Approve</button><button className="btn btn-secondary min-h-9 px-3" disabled={decide.isPending} onClick={() => { const comment = window.prompt('Optional reason for declining this request') ?? ''; decide.mutate({ requestId: req.id, data: { decision:'reject', comment: comment || null } }, { onSuccess: refresh }); }} data-testid={`button-approval-reject-${item.id}`}>Decline</button></div>}
+          {(!req || ((item.type as string) !== 'leave' && (item.type as string) !== 'leave_request')) && <Link href={item.href} className="btn btn-secondary min-h-9" data-testid={`link-approval-open-${item.id}`}>Open item <ArrowRight size={14} /></Link>}
+        </article>;
+      })}</div>}
+      {inboxQuery.data && inboxQuery.data.items.filter(i => i.category !== 'leave').length > 0 && <section className="mt-6">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-base font-semibold text-stone-900">Cross-Module Enterprise Inbox</h2>
+          <div className="flex flex-wrap gap-1.5">
+            {(['all', 'expense', 'attendance_correction', 'recruitment_offer', 'ai_proposal'] as const).map(cat => (
+              <button key={cat} type="button" onClick={() => setCategoryFilter(cat)} className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${categoryFilter === cat ? 'bg-[#C71D1D] text-white' : 'bg-stone-100 text-stone-600 hover:bg-stone-200'}`}>
+                {cat === 'all' ? 'All modules' : cat.replaceAll('_', ' ')}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="grid gap-3">
+          {inboxItems.filter(i => categoryFilter !== 'all' || i.category !== 'leave').map(item => (
+            <article key={`${item.category}-${item.id}`} className="surface flex flex-col gap-3 p-4 md:flex-row md:items-center" data-testid={`card-inbox-${item.category}-${item.id}`}>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-sm font-bold text-stone-800">{item.title}</span>
+                  <span className="rounded-full bg-stone-100 px-2 py-0.5 text-[9px] font-bold uppercase text-stone-600">{item.category.replaceAll('_', ' ')}</span>
+                  <span className="rounded-full bg-[#fbf0da] px-2 py-0.5 text-[9px] font-semibold text-[#785716]">{item.currentStage.replaceAll('_', ' ')}</span>
+                </div>
+                <p className="mt-1 text-xs text-stone-500">{item.employeeName} · {item.department} · {item.impactSummary} · {formatDate(item.submittedAt)}</p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {item.canApprove && item.allowedActions.includes('approve') && <button type="button" className="btn btn-primary min-h-8 px-3 text-xs" onClick={() => void decideInboxItem(item, 'approve')}><Check size={13} /> Approve</button>}
+                {item.canApprove && item.allowedActions.includes('reimburse') && <button type="button" className="btn btn-primary min-h-8 px-3 text-xs" onClick={() => void decideInboxItem(item, 'reimburse')}>Record Payment</button>}
+                {item.canApprove && item.allowedActions.includes('reject') && <button type="button" className="btn btn-secondary min-h-8 px-3 text-xs" onClick={() => void decideInboxItem(item, 'reject')}>Decline</button>}
+                <Link href={item.href} className="btn btn-outline min-h-8 px-3 text-xs">Open</Link>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>}
+    </>}
     {decide.isError && <div className="mt-4"><ErrorState title="Decision could not be saved" onRetry={refresh} /></div>}
-    <div className="mt-5 text-[10px] text-stone-400" data-testid="text-approvals-count">{approvals.data?.length ?? 0} items routed to your approval queue</div>
+    <div className="mt-5 text-[10px] text-stone-400" data-testid="text-approvals-count">{approvals.data?.length ?? 0} leave / HR queue item(s) · {inboxQuery.data?.total ?? 0} total cross-module item(s)</div>
   </div>;
 }
 
@@ -1422,8 +1502,35 @@ function SettingsPage() {
     enabled: canManage,
   });
 
+  const setupStatusQuery = useQuery({
+    queryKey: ['setup-status'],
+    queryFn: () =>
+      apiGet<{
+        readinessPercentage: number;
+        completedSteps: number;
+        totalSteps: number;
+        goLiveReady: boolean;
+        steps: Array<{
+          stepNumber: number;
+          id: string;
+          title: string;
+          description: string;
+          status: 'complete' | 'attention_required' | 'awaiting_credentials';
+          checks: Array<{ key: string; label: string; passed: boolean; detail: string }>;
+          blockingIssues: string[];
+          actionHref: string;
+        }>;
+      }>('/api/setup/status'),
+    enabled: canInspectSettings,
+  });
+
   if (auth.isLoading || provider.isLoading) return <LoadingScreen label="Loading workspace settings" />;
   const sec = securityQuery.data;
+
+  const validateSetupStep = async (stepId: string) => {
+    await apiPost(`/api/setup/validate-step/${stepId}`, {});
+    void qc.invalidateQueries({ queryKey: ['setup-status'] });
+  };
 
   const saveWorkspaceSettings = async (e: FormEvent) => {
     e.preventDefault();
@@ -1519,6 +1626,45 @@ function SettingsPage() {
             <button type="submit" className="btn btn-secondary text-xs">Add public holiday</button>
           </form>
         </section>
+
+        {setupStatusQuery.data && <section className="surface mt-4 p-5 md:p-7" data-testid="section-setup-wizard">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="font-display text-lg font-semibold text-stone-900">Client Setup &amp; Go-Live Readiness Checklist</h2>
+              <p className="mt-1 text-xs text-stone-500">Live server verification of organizational structure, Kenyan statutory payroll, MFA security, and integrations.</p>
+            </div>
+            <span className={`rounded-full px-3 py-1 text-xs font-bold ${setupStatusQuery.data.goLiveReady ? 'bg-[#e8f2eb] text-[#34734d]' : 'bg-[#fbf0da] text-[#785716]'}`} data-testid="badge-setup-readiness">
+              {setupStatusQuery.data.completedSteps}/{setupStatusQuery.data.totalSteps} Complete ({setupStatusQuery.data.readinessPercentage}%)
+            </span>
+          </div>
+          <div className="mt-4 grid gap-3 md:grid-cols-2">
+            {setupStatusQuery.data.steps.map(step => (
+              <div key={step.id} className="rounded-xl border border-stone-200 p-4" data-testid={`card-setup-step-${step.id}`}>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-bold text-stone-900">{step.stepNumber}. {step.title}</p>
+                    <p className="mt-0.5 text-[11px] text-stone-500">{step.description}</p>
+                  </div>
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${step.status === 'complete' ? 'bg-[#e8f2eb] text-[#34734d]' : step.status === 'awaiting_credentials' ? 'bg-stone-100 text-stone-700' : 'bg-[#fdf2f2] text-[#9b1c1c]'}`}>
+                    {step.status.replaceAll('_', ' ')}
+                  </span>
+                </div>
+                <ul className="mt-2.5 space-y-1 text-[11px] text-stone-600">
+                  {step.checks.map(chk => (
+                    <li key={chk.key} className="flex items-center justify-between gap-2">
+                      <span>{chk.passed ? '✓' : '•'} {chk.label}</span>
+                      <span className="text-stone-400">{chk.detail}</span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="mt-3 flex items-center gap-2">
+                  <Link href={step.actionHref} className="btn btn-outline min-h-8 px-2.5 text-[11px]">Configure</Link>
+                  <button type="button" onClick={() => void validateSetupStep(step.id)} className="btn btn-secondary min-h-8 px-2.5 text-[11px]" data-testid={`button-validate-step-${step.id}`}>Re-validate</button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>}
       </>}
     </>}
   </div>;

@@ -23,12 +23,12 @@ CREATE TABLE IF NOT EXISTS peopleos_role_permissions (
 
 CREATE TABLE IF NOT EXISTS peopleos_users (
   id TEXT PRIMARY KEY,
-  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  organization_id TEXT NOT NULL REFERENCES peopleos_organizations(id) ON DELETE CASCADE,
   email TEXT NOT NULL,
   password_hash TEXT NOT NULL,
   full_name TEXT NOT NULL,
   role TEXT NOT NULL DEFAULT 'employee',
-  employee_id UUID REFERENCES employees(id) ON DELETE SET NULL,
+  employee_id UUID REFERENCES peopleos_employees(id) ON DELETE SET NULL,
   is_active BOOLEAN NOT NULL DEFAULT true,
   failed_login_attempts INTEGER NOT NULL DEFAULT 0,
   locked_until TIMESTAMPTZ,
@@ -47,7 +47,7 @@ CREATE INDEX IF NOT EXISTS peopleos_users_org_role_idx ON peopleos_users (organi
 CREATE TABLE IF NOT EXISTS peopleos_user_sessions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id TEXT NOT NULL REFERENCES peopleos_users(id) ON DELETE CASCADE,
-  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  organization_id TEXT NOT NULL REFERENCES peopleos_organizations(id) ON DELETE CASCADE,
   token_hash TEXT NOT NULL,
   csrf_secret TEXT NOT NULL,
   mfa_verified BOOLEAN NOT NULL DEFAULT false,
@@ -62,7 +62,7 @@ CREATE INDEX IF NOT EXISTS peopleos_user_sessions_user_idx ON peopleos_user_sess
 
 CREATE TABLE IF NOT EXISTS peopleos_designations (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  organization_id TEXT NOT NULL REFERENCES peopleos_organizations(id) ON DELETE CASCADE,
   code TEXT NOT NULL,
   title TEXT NOT NULL,
   grade_band TEXT NOT NULL DEFAULT 'G1',
@@ -74,7 +74,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS peopleos_designations_org_code_uq ON peopleos_
 
 CREATE TABLE IF NOT EXISTS peopleos_work_schedules (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  organization_id TEXT NOT NULL REFERENCES peopleos_organizations(id) ON DELETE CASCADE,
   code TEXT NOT NULL,
   name TEXT NOT NULL,
   pattern_type TEXT NOT NULL DEFAULT '5_day',
@@ -89,7 +89,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS peopleos_work_schedules_org_code_uq ON peopleo
 
 CREATE TABLE IF NOT EXISTS peopleos_public_holidays (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  organization_id TEXT NOT NULL REFERENCES peopleos_organizations(id) ON DELETE CASCADE,
   holiday_date DATE NOT NULL,
   name TEXT NOT NULL,
   holiday_type TEXT NOT NULL DEFAULT 'gazetted',
@@ -104,7 +104,7 @@ CREATE INDEX IF NOT EXISTS peopleos_public_holidays_org_year_idx ON peopleos_pub
 
 CREATE TABLE IF NOT EXISTS peopleos_leave_types (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  organization_id TEXT NOT NULL REFERENCES peopleos_organizations(id) ON DELETE CASCADE,
   code TEXT NOT NULL,
   name TEXT NOT NULL,
   category TEXT NOT NULL DEFAULT 'statutory',
@@ -127,7 +127,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS peopleos_leave_types_org_code_uq ON peopleos_l
 
 CREATE TABLE IF NOT EXISTS peopleos_leave_policy_configs (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  organization_id TEXT NOT NULL REFERENCES peopleos_organizations(id) ON DELETE CASCADE,
   leave_type_id UUID NOT NULL REFERENCES peopleos_leave_types(id) ON DELETE CASCADE,
   leave_type_code TEXT NOT NULL,
   name TEXT NOT NULL,
@@ -162,9 +162,9 @@ CREATE INDEX IF NOT EXISTS peopleos_leave_pol_cfg_org_code_idx ON peopleos_leave
 
 CREATE TABLE IF NOT EXISTS peopleos_leave_policy_assignments (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  organization_id TEXT NOT NULL REFERENCES peopleos_organizations(id) ON DELETE CASCADE,
   policy_id UUID NOT NULL REFERENCES peopleos_leave_policy_configs(id) ON DELETE CASCADE,
-  employee_id UUID REFERENCES employees(id) ON DELETE CASCADE,
+  employee_id UUID REFERENCES peopleos_employees(id) ON DELETE CASCADE,
   department_id UUID,
   effective_from DATE NOT NULL,
   effective_to DATE,
@@ -174,8 +174,8 @@ CREATE INDEX IF NOT EXISTS peopleos_leave_pol_assign_org_emp_idx ON peopleos_lea
 
 CREATE TABLE IF NOT EXISTS peopleos_leave_ledger (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
-  employee_id UUID NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+  organization_id TEXT NOT NULL REFERENCES peopleos_organizations(id) ON DELETE CASCADE,
+  employee_id UUID NOT NULL REFERENCES peopleos_employees(id) ON DELETE CASCADE,
   leave_type_code TEXT NOT NULL,
   leave_year INTEGER NOT NULL,
   entry_type TEXT NOT NULL,
@@ -191,8 +191,8 @@ CREATE INDEX IF NOT EXISTS peopleos_leave_ledger_emp_type_yr_idx ON peopleos_lea
 
 CREATE TABLE IF NOT EXISTS peopleos_leave_balances (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
-  employee_id UUID NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+  organization_id TEXT NOT NULL REFERENCES peopleos_organizations(id) ON DELETE CASCADE,
+  employee_id UUID NOT NULL REFERENCES peopleos_employees(id) ON DELETE CASCADE,
   leave_type_code TEXT NOT NULL,
   leave_year INTEGER NOT NULL,
   entitled_hundredths INTEGER NOT NULL DEFAULT 0,
@@ -208,7 +208,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS peopleos_leave_bal_org_emp_type_yr_uq ON peopl
 
 CREATE TABLE IF NOT EXISTS peopleos_leave_approvals (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  organization_id TEXT NOT NULL REFERENCES peopleos_organizations(id) ON DELETE CASCADE,
   leave_request_id UUID NOT NULL,
   stage TEXT NOT NULL,
   actor_user_id TEXT NOT NULL,
@@ -221,7 +221,7 @@ CREATE INDEX IF NOT EXISTS peopleos_leave_approvals_req_idx ON peopleos_leave_ap
 
 CREATE TABLE IF NOT EXISTS peopleos_leave_attachments (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  organization_id TEXT NOT NULL REFERENCES peopleos_organizations(id) ON DELETE CASCADE,
   leave_request_id UUID,
   file_name TEXT NOT NULL,
   mime_type TEXT NOT NULL,
@@ -235,7 +235,7 @@ CREATE INDEX IF NOT EXISTS peopleos_leave_attach_req_idx ON peopleos_leave_attac
 
 CREATE TABLE IF NOT EXISTS peopleos_audit_log (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  organization_id TEXT NOT NULL REFERENCES peopleos_organizations(id) ON DELETE CASCADE,
   actor_user_id TEXT,
   actor_role TEXT NOT NULL,
   actor_display_name TEXT NOT NULL,
@@ -261,7 +261,7 @@ CREATE INDEX IF NOT EXISTS peopleos_audit_log_org_emp_idx ON peopleos_audit_log 
 
 CREATE TABLE IF NOT EXISTS peopleos_notifications (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  organization_id TEXT NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+  organization_id TEXT NOT NULL REFERENCES peopleos_organizations(id) ON DELETE CASCADE,
   user_id TEXT NOT NULL,
   title TEXT NOT NULL,
   body TEXT NOT NULL,
@@ -274,7 +274,7 @@ CREATE TABLE IF NOT EXISTS peopleos_notifications (
 CREATE INDEX IF NOT EXISTS peopleos_notif_org_user_idx ON peopleos_notifications (organization_id, user_id, is_read);
 
 CREATE TABLE IF NOT EXISTS peopleos_system_settings (
-  organization_id TEXT PRIMARY KEY REFERENCES organizations(id) ON DELETE CASCADE,
+  organization_id TEXT PRIMARY KEY REFERENCES peopleos_organizations(id) ON DELETE CASCADE,
   organization_name TEXT NOT NULL DEFAULT 'Rekker Limited',
   default_timezone TEXT NOT NULL DEFAULT 'Africa/Nairobi',
   working_days_json TEXT NOT NULL DEFAULT '[1,2,3,4,5]',
