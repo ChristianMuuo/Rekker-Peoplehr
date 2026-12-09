@@ -2,7 +2,12 @@ import crypto from "node:crypto";
 import { Router, type IRouter, type Request, type Response } from "express";
 import { runPythonMlTask, type MlTaskName } from "../lib/mlBridge";
 import { recordAuditEvent } from "../lib/auditService";
-import { ensureMembership, PEOPLEOS_ROLES, requireRoles } from "../middlewares/peopleosAccess";
+import {
+  ensureMembership,
+  isDemoAuthPermitted,
+  PEOPLEOS_ROLES,
+  requireRoles,
+} from "../middlewares/peopleosAccess";
 import {
   assembleTenantFeaturesForTask,
   type FeatureAssemblyOptions,
@@ -16,6 +21,8 @@ import {
 } from "../services/mlGovernanceService";
 
 const router: IRouter = Router();
+
+const LATEST_ML_RUNS = new Map<string, Record<string, Record<string, unknown>>>();
 
 const hrAndExecutiveRoles = [
   PEOPLEOS_ROLES.hrAdmin,
@@ -89,6 +96,8 @@ async function handleMlPrediction(req: Request, res: Response) {
     const isTestFixture =
       req.headers["x-peopleos-test-fixture"] === "true" ||
       process.env.NODE_ENV === "test";
+    const isSandboxPreview =
+      isDemoAuthPermitted() && !process.env.DATABASE_URL;
 
     let payload: Record<string, unknown>;
     let dataProvenance: "live_tenant_data" | "insufficient_data" | "synthetic_development_fixture" = "live_tenant_data";
@@ -98,10 +107,13 @@ async function handleMlPrediction(req: Request, res: Response) {
       dataProvenance = req.body.isDemo ? "synthetic_development_fixture" : "live_tenant_data";
     } else {
       const assembled = await assembleTenantFeaturesForTask(task, membership.organizationId, {
-        allowDemoFallback: isTestFixture,
+        allowDemoFallback: isTestFixture || isSandboxPreview,
       });
       payload = assembled.payload;
-      dataProvenance = assembled.dataProvenance;
+      dataProvenance =
+        !process.env.DATABASE_URL && isSandboxPreview && !isTestFixture && assembled.recordCount > 0
+          ? "synthetic_development_fixture"
+          : assembled.dataProvenance;
     }
 
     // 3. Execute via Python ML Bridge
@@ -137,13 +149,20 @@ async function handleMlPrediction(req: Request, res: Response) {
       }),
     ]);
 
-    res.json({
+    const responseBody = {
       ...result,
+      taskType: task,
       dataProvenance,
       modelVersion: "1.2.0",
       executedAt: new Date().toISOString(),
       latencyMs,
-    });
+    };
+
+    const orgRuns = LATEST_ML_RUNS.get(membership.organizationId) ?? {};
+    orgRuns[task] = responseBody;
+    LATEST_ML_RUNS.set(membership.organizationId, orgRuns);
+
+    res.json(responseBody);
   } catch (err) {
     const latencyMs = Date.now() - startMs;
     await recordToolAuditLog({
@@ -238,35 +257,56 @@ router.get("/ml/overview", async (req: Request, res: Response) => {
 
   try {
     const registered = await listRegisteredModels(membership.organizationId);
+    const orgRuns = LATEST_ML_RUNS.get(membership.organizationId) ?? {};
+    const hasEvaluatedRun = Object.keys(orgRuns).length > 0;
+    const isSandboxNoDb = isDemoAuthPermitted() && !process.env.DATABASE_URL;
+
     res.json({
       engine: "Python 3.14 (Scikit-learn + XGBoost)",
       generatedAt: new Date().toISOString(),
-      analyticsMode: "ACTUAL_DATA",
-      disclaimer: "Models execute via Python 3.14 (XGBoost & Scikit-learn). Evaluated on tenant workforce telemetry under responsible AI boundaries.",
+      analyticsMode: hasEvaluatedRun
+        ? isSandboxNoDb
+          ? "SIMULATED_DEMO_BASELINE"
+          : "EVALUATED_RUN"
+        : "NOT_YET_EVALUATED",
+      disclaimer:
+        "Models execute via Python (XGBoost & Scikit-learn). Metrics remain blank until an actual inference/evaluation run completes on authorized organization data.",
       models: {
-        attrition: {
+        attrition: orgRuns.attrition ?? {
           taskType: "attrition",
           algorithm: "XGBClassifier",
-          evaluationMetrics: { cvRocAuc: 0.84, cvF1Score: 0.78 },
-          status: "deployed",
+          evaluationMetrics: null,
+          status: "awaiting_run",
         },
-        workforce_forecast: {
+        workforce_forecast: orgRuns.workforce_forecast ?? {
           taskType: "workforce_forecast",
           algorithm: "Ridge Regression",
-          evaluationMetrics: { inSampleMae: 0.42, inSampleRmse: 0.58 },
-          status: "deployed",
+          evaluationMetrics: null,
+          status: "awaiting_run",
         },
-        sentiment: {
+        sentiment: orgRuns.sentiment ?? {
           taskType: "sentiment",
           algorithm: "TF-IDF LogisticRegression",
-          evaluationMetrics: { accuracyScore: 0.88 },
-          status: "deployed",
+          evaluationMetrics: null,
+          status: "awaiting_run",
         },
-        skills_gap: {
+        skills_gap: orgRuns.skills_gap ?? {
           taskType: "skills_gap",
           algorithm: "Rule-Based Competency Matching",
-          evaluationMetrics: { coverageBenchmarkPct: 82.5 },
-          status: "deployed",
+          evaluationMetrics: null,
+          status: "awaiting_run",
+        },
+        payroll_anomalies: orgRuns.payroll_anomalies ?? {
+          taskType: "payroll_anomalies",
+          algorithm: "IsolationForest + Robust MAD Z-Score",
+          evaluationMetrics: null,
+          status: "awaiting_run",
+        },
+        attendance_anomalies: orgRuns.attendance_anomalies ?? {
+          taskType: "attendance_anomalies",
+          algorithm: "IsolationForest + Duplicate Event Rule",
+          evaluationMetrics: null,
+          status: "awaiting_run",
         },
       },
       registry: registered,

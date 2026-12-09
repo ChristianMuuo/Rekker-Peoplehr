@@ -82,8 +82,8 @@ export async function runPythonMlTask<T = Record<string, unknown>>(
     let stderr = "";
     const timer = setTimeout(() => {
       child.kill();
-      reject(new Error(`ML task '${task}' timed out after 15s`));
-    }, 15_000);
+      reject(new Error(`ML task '${task}' timed out after 45s`));
+    }, 45_000);
 
     child.stdout.on("data", (chunk) => {
       stdout += chunk.toString();

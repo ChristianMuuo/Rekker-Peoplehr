@@ -340,4 +340,48 @@ describe("Rekker PeopleOS — Enterprise Transformation Integration & Security V
       assert.strictEqual(chainJson.valid, true);
     });
   });
+
+  test("6. ML overview avoids fabricated baseline metrics before evaluation and updates after real inference", async () => {
+    await withServer(async (baseUrl) => {
+      const overviewBeforeRes = await fetch(`${baseUrl}/api/ml/overview`, {
+        headers: hrAdminHeaders,
+      });
+      assert.strictEqual(overviewBeforeRes.status, 200);
+      const overviewBefore = (await overviewBeforeRes.json()) as {
+        analyticsMode: string;
+        models: { attrition: { evaluationMetrics: unknown; status: string } };
+      };
+      assert.strictEqual(overviewBefore.analyticsMode, "NOT_YET_EVALUATED");
+      assert.strictEqual(overviewBefore.models.attrition.evaluationMetrics, null);
+      assert.strictEqual(overviewBefore.models.attrition.status, "awaiting_run");
+
+      // Execute real Python attrition inference
+      const predRes = await fetch(`${baseUrl}/api/ml/predict/attrition`, {
+        method: "POST",
+        headers: hrAdminHeaders,
+        body: JSON.stringify({}),
+      });
+      assert.strictEqual(predRes.status, 200);
+      const predJson = (await predRes.json()) as {
+        status: string;
+        predictions: Array<{ employeeName: string }>;
+        evaluationMetrics: { cvRocAuc: number };
+      };
+      assert.strictEqual(predJson.status, "completed");
+      assert.ok(predJson.predictions.length > 0);
+      assert.ok(typeof predJson.evaluationMetrics.cvRocAuc === "number");
+
+      // Overview now reflects real evaluated metrics
+      const overviewAfterRes = await fetch(`${baseUrl}/api/ml/overview`, {
+        headers: hrAdminHeaders,
+      });
+      assert.strictEqual(overviewAfterRes.status, 200);
+      const overviewAfter = (await overviewAfterRes.json()) as {
+        analyticsMode: string;
+        models: { attrition: { evaluationMetrics: { cvRocAuc: number } | null } };
+      };
+      assert.notStrictEqual(overviewAfter.analyticsMode, "NOT_YET_EVALUATED");
+      assert.ok(overviewAfter.models.attrition.evaluationMetrics?.cvRocAuc);
+    });
+  });
 });

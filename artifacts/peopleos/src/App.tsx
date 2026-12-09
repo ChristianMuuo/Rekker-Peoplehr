@@ -980,6 +980,38 @@ function LeavePage() {
   const employees = useListEmployees({ page: 1, pageSize: 100 });
   const policies = useListLeavePolicies();
   const balances = useListLeaveBalances({ year: balanceYear });
+  const ledgerQuery = useQuery({
+    queryKey: ['leave-ledger', balanceEmployeeId, balanceYear],
+    queryFn: () => {
+      const qs = new URLSearchParams({ leaveYear: String(balanceYear), limit: '25' });
+      if (balanceEmployeeId) qs.set('employeeId', balanceEmployeeId);
+      return apiGet<{
+        items: Array<{
+          id: string;
+          employeeId: string;
+          leaveTypeCode: string;
+          entryType: string;
+          daysHundredths: number;
+          reason: string;
+          createdAt: string;
+        }>;
+      }>(`/api/leave/ledger?${qs.toString()}`);
+    },
+  });
+  const statutoryRefQuery = useQuery({
+    queryKey: ['leave-statutory-ref'],
+    queryFn: () =>
+      apiGet<{
+        primaryStatute: string;
+        configuredPolicyChecks: Array<{
+          policyId: string;
+          name: string;
+          entitlementDays: number;
+          compliant: boolean;
+          message: string | null;
+        }>;
+      }>('/api/leave/statutory-reference'),
+  });
   const auth = useGetAuthContext();
   const create = useCreateLeaveRequest();
   const decide = useDecideLeaveRequest();
@@ -993,6 +1025,8 @@ function LeavePage() {
     qc.invalidateQueries({ queryKey: getListLeavePoliciesQueryKey() });
     qc.invalidateQueries({ queryKey: getListLeaveBalancesQueryKey() });
     qc.invalidateQueries({ queryKey: getListAuditEventsQueryKey() });
+    qc.invalidateQueries({ queryKey: ['leave-ledger'] });
+    qc.invalidateQueries({ queryKey: ['leave-statutory-ref'] });
   };
   const runRecommendation = async (requestId: string) => {
     setRecommendingId(requestId);
@@ -1140,6 +1174,52 @@ function LeavePage() {
         </div>
       </article>;})}</div>}
       {decide.isError && <p className="mt-3 text-xs text-[#a91919]" data-testid="text-leave-decision-error">Decision could not be saved. Refresh and confirm you still have approval access.</p>}
+    </section>
+
+    <section className="surface mt-4 p-4 md:p-5" data-testid="section-leave-ledger">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="font-display text-lg font-semibold text-stone-900">Append-Only Entitlement Ledger &amp; Kenya Statutory Check</h2>
+          <p className="mt-1 text-xs text-stone-500">
+            {statutoryRefQuery.data?.primaryStatute ?? 'Employment Act 2007 (Cap 226)'} · Every balance change records an immutable transaction.
+          </p>
+        </div>
+        {statutoryRefQuery.data && (
+          <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${statutoryRefQuery.data.configuredPolicyChecks.every(c => c.compliant) ? 'bg-[#e8f2eb] text-[#34734d]' : 'bg-[#fbf0da] text-[#785716]'}`}>
+            {statutoryRefQuery.data.configuredPolicyChecks.every(c => c.compliant) ? 'Statutory Floors Verified' : 'Review Required'}
+          </span>
+        )}
+      </div>
+      {(ledgerQuery.data?.items?.length ?? 0) === 0 ? (
+        <p className="mt-3 text-xs text-stone-500">No ledger transactions recorded for {balanceYear} yet. Requests, approvals, cancellations, and adjustments appear here automatically.</p>
+      ) : (
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-stone-200 text-[10px] font-bold uppercase tracking-wider text-stone-400">
+              <tr>
+                <th className="py-2 pr-3">Event</th>
+                <th className="py-2 pr-3">Leave type</th>
+                <th className="py-2 pr-3">Delta</th>
+                <th className="py-2 pr-3">Reason</th>
+                <th className="py-2">Recorded</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-stone-100">
+              {(ledgerQuery.data?.items ?? []).slice(0, 10).map(entry => (
+                <tr key={entry.id}>
+                  <td className="py-2.5 pr-3 font-semibold capitalize text-stone-800">{entry.entryType.replaceAll('_', ' ')}</td>
+                  <td className="py-2.5 pr-3 uppercase text-stone-600">{entry.leaveTypeCode}</td>
+                  <td className={`py-2.5 pr-3 font-mono font-bold ${entry.daysHundredths < 0 ? 'text-[#a91919]' : 'text-[#34734d]'}`}>
+                    {entry.daysHundredths >= 0 ? '+' : ''}{(entry.daysHundredths / 100).toFixed(2)}d
+                  </td>
+                  <td className="py-2.5 pr-3 text-stone-600">{entry.reason}</td>
+                  <td className="py-2.5 text-stone-400">{formatDate(entry.createdAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </section>
     {showForm && <Modal title="Request time away" onClose={() => { setShowForm(false); setPreviewState(null); }} testId="dialog-create-leave">
       <form className="space-y-4" data-testid="form-leave-request" onChange={e => void previewLeaveForm(e.currentTarget)} onSubmit={e => { e.preventDefault(); const fd = new FormData(e.currentTarget); const data: LeaveRequestInput = { employeeId: String(fd.get('employeeId') ?? ''), leaveType: String(fd.get('leaveType')), startDate: String(fd.get('startDate')), endDate: String(fd.get('endDate')), reason: String(fd.get('reason')).trim() }; create.mutate({ data }, { onSuccess: () => { refresh(); setShowForm(false); setPreviewState(null); } }); }}>

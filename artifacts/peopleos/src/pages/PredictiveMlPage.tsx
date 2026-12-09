@@ -63,12 +63,12 @@ export function PredictiveMlPage() {
     lastScoredResult?.analyticsMode ||
     activeResult?.analyticsMode ||
     mlOverview.data?.analyticsMode ||
-    'ACTUAL_DATA';
+    'NOT_YET_EVALUATED';
 
   const dataProvenance =
     lastScoredResult?.dataProvenance ||
     activeResult?.dataProvenance ||
-    'live_tenant_data';
+    'awaiting_evaluation';
 
   return (
     <div className="space-y-6">
@@ -156,7 +156,7 @@ export function PredictiveMlPage() {
                 <div>
                   <h3 className="font-display text-base font-bold text-stone-900">Attrition Risk Distribution</h3>
                   <p className="text-xs text-stone-500">
-                    CV ROC-AUC: <span className="font-bold text-emerald-700">{activeResult?.evaluationMetrics?.cvRocAuc ?? '0.8400'}</span> · F1: {activeResult?.evaluationMetrics?.cvF1Score ?? '0.7800'}
+                    CV ROC-AUC: <span className="font-bold text-emerald-700">{activeResult?.evaluationMetrics?.cvRocAuc ?? 'Pending run'}</span> · F1: {activeResult?.evaluationMetrics?.cvF1Score ?? 'Pending run'}
                   </p>
                 </div>
                 <span className="rounded bg-stone-100 px-2 py-0.5 font-mono text-[10px]">XGBClassifier</span>
@@ -227,7 +227,7 @@ export function PredictiveMlPage() {
                 <div>
                   <h3 className="font-display text-base font-bold text-stone-900">Headcount Demand Forecast (Ridge Regression)</h3>
                   <p className="text-xs text-stone-500">
-                    In-sample MAE: <span className="font-bold text-stone-900">{activeResult?.evaluationMetrics?.inSampleMae ?? '0.42'}</span> · Budget Capacity: {activeResult?.evaluationMetrics?.budgetedTotal ?? 46}
+                    In-sample MAE: <span className="font-bold text-stone-900">{activeResult?.evaluationMetrics?.inSampleMae ?? 'Pending run'}</span> · Budget Capacity: {activeResult?.evaluationMetrics?.budgetedTotal ?? '—'}
                   </p>
                 </div>
                 <span className="rounded bg-stone-100 px-2 py-0.5 font-mono text-[10px]">Ridge Trend</span>
@@ -258,7 +258,7 @@ export function PredictiveMlPage() {
           <div className="surface p-5 lg:col-span-2">
             <h3 className="mb-2 font-display text-base font-bold text-stone-900">NLP Burnout & Sentiment Monitor</h3>
             <p className="mb-3 text-xs text-stone-500">
-              Avg Polarity: {activeResult?.averagePolarity ?? '0.45'} · Flagged Burnout Risk: {activeResult?.atRiskCount ?? '0'}
+              Avg Polarity: {activeResult?.averagePolarity ?? 'Pending run'} · Flagged Burnout Risk: {activeResult?.atRiskCount ?? '—'}
             </p>
             {activeResult?.entries ? (
               <div className="grid gap-3 sm:grid-cols-2">
@@ -285,7 +285,7 @@ export function PredictiveMlPage() {
         {selectedModel === 'skills_gap' && (
           <div className="surface p-5 lg:col-span-2">
             <h3 className="mb-2 font-display text-base font-bold text-stone-900">
-              Competency Skills-Gap Matrix ({activeResult?.organizationSkillReadinessPct ?? '82.5'}% Readiness)
+              Competency Skills-Gap Matrix ({activeResult?.organizationSkillReadinessPct !== undefined ? `${activeResult.organizationSkillReadinessPct}% Readiness` : 'Pending run'})
             </h3>
             {activeResult?.employeeGaps ? (
               <div className="space-y-2">

@@ -18,7 +18,11 @@ import {
   PEOPLEOS_ROLES,
   requireRoles,
 } from "../middlewares/peopleosAccess";
-import { listPersistedAttendanceCorrections } from "../services/workCalendarService";
+import {
+  decidePersistedAttendanceCorrection,
+  listPersistedAttendanceCorrections,
+} from "../services/workCalendarService";
+import { ATTENDANCE_RECORDS } from "./attendance";
 import { DEMO_EXPENSES, executeExpenseDecision } from "./expenses";
 import { DEMO_LEAVE_STORE } from "./leave";
 import { DEMO_LIFECYCLE_TASKS } from "./onboarding";
@@ -461,6 +465,23 @@ router.post("/approvals/inbox/:category/:itemId/decision", async (req: Request, 
       return;
     }
     entityResult = expOutcome.item;
+  }
+
+  if (category === "attendance_correction" && (action === "approve" || action === "reject")) {
+    const corrOutcome = await decidePersistedAttendanceCorrection({
+      organizationId: membership.organizationId,
+      correctionId: itemId,
+      reviewerUserId: membership.userId,
+      reviewerName: membership.role,
+      decision: action === "approve" ? "approved" : "rejected",
+      comment: comment ?? undefined,
+      demoAttendance: ATTENDANCE_RECORDS,
+    });
+    if (!corrOutcome.ok) {
+      res.status(corrOutcome.statusCode).json({ error: corrOutcome.error });
+      return;
+    }
+    entityResult = corrOutcome.correction;
   }
 
   if (category === "ai_proposal" && (action === "approve" || action === "reject")) {
