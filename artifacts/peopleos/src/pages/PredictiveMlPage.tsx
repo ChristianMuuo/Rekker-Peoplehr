@@ -399,18 +399,22 @@ export function PredictiveMlPage() {
                   <td className="px-4 py-3 font-mono text-[11px] text-stone-700">v{m.activeVersionId}</td>
                   <td className="px-4 py-3">
                     <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                      m.status === 'deployed' || m.status === 'approved'
+                      m.status === 'approved' || m.status === 'deployed'
                         ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-amber-100 text-amber-800'
+                        : m.status === 'evaluated'
+                          ? 'bg-blue-100 text-blue-800'
+                          : 'bg-amber-100 text-amber-800'
                     }`}>
-                      <CheckCircle2 size={11} /> {m.status}
+                      <CheckCircle2 size={11} /> {String(m.status).replaceAll('_', ' ')}
                     </span>
                   </td>
                   <td className="px-4 py-3 font-mono text-[11px] text-stone-700">
                     {m.latestMetrics?.cvRocAuc ? `ROC-AUC: ${m.latestMetrics.cvRocAuc}` :
                      m.latestMetrics?.inSampleMae ? `MAE: ${m.latestMetrics.inSampleMae}` :
                      m.latestMetrics?.accuracyScore ? `Acc: ${m.latestMetrics.accuracyScore}` :
-                     m.latestMetrics?.coverageBenchmarkPct ? `Cov: ${m.latestMetrics.coverageBenchmarkPct}%` : 'N/A'}
+                     m.latestMetrics?.averagePolarity !== undefined ? `Polarity: ${m.latestMetrics.averagePolarity}` :
+                     m.latestMetrics?.anomalyCount !== undefined ? `Anomalies: ${m.latestMetrics.anomalyCount}` :
+                     m.latestMetrics?.coverageBenchmarkPct ? `Cov: ${m.latestMetrics.coverageBenchmarkPct}%` : 'Pending run'}
                   </td>
                   {canManageAiGovernance && (
                     <td className="px-4 py-3 text-right">
@@ -423,7 +427,7 @@ export function PredictiveMlPage() {
                           <Check size={12} /> Approve
                         </button>
                       ) : (
-                        <span className="text-[10px] font-semibold text-emerald-700">Production Ready</span>
+                        <span className="text-[10px] font-semibold text-emerald-700">Approved</span>
                       )}
                     </td>
                   )}

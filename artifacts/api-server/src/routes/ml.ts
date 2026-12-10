@@ -16,6 +16,7 @@ import {
   approveModelVersion,
   listRegisteredModels,
   listToolAuditLogs,
+  recordModelEvaluation,
   recordToolAuditLog,
   SUPPORTED_ML_MODELS,
 } from "../services/mlGovernanceService";
@@ -127,6 +128,19 @@ async function handleMlPrediction(req: Request, res: Response) {
       .slice(0, 16);
 
     // 4. Record Audit Log for Governance and Compliance
+    const extractedMetrics: Record<string, unknown> =
+      result?.evaluationMetrics && typeof result.evaluationMetrics === "object"
+        ? (result.evaluationMetrics as Record<string, unknown>)
+        : result?.status === "completed"
+          ? {
+              ...(typeof result.averagePolarity === "number" ? { averagePolarity: result.averagePolarity } : {}),
+              ...(typeof result.organizationSkillReadinessPct === "number"
+                ? { coverageBenchmarkPct: result.organizationSkillReadinessPct }
+                : {}),
+              ...(typeof result.anomalyCount === "number" ? { anomalyCount: result.anomalyCount } : {}),
+            }
+          : {};
+
     await Promise.all([
       recordAuditEvent({
         organizationId: membership.organizationId,
@@ -146,6 +160,13 @@ async function handleMlPrediction(req: Request, res: Response) {
         status: result.status === "insufficient_data" ? "insufficient_data" : "success",
         dataProvenance,
         latencyMs,
+      }),
+      recordModelEvaluation({
+        organizationId: membership.organizationId,
+        taskType: task,
+        metrics: extractedMetrics,
+        dataProvenance,
+        trainingSampleCount: Number(result?.dataQualityReport?.validRecords ?? 0),
       }),
     ]);
 

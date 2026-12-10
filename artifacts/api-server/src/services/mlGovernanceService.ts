@@ -28,7 +28,7 @@ export const SUPPORTED_ML_MODELS: SupportedMlModelDef[] = [
     algorithm: "XGBClassifier (Gradient Boosted Trees)",
     featureSchemaVersion: "1.2.0",
     description: "Evaluates tenure, compensation ratios, overtime, probation, and contract expiry windows.",
-    metrics: { cvRocAuc: 0.84, cvF1Score: 0.78, calibrationScore: 0.92 },
+    metrics: {},
   },
   {
     taskType: "workforce_forecast",
@@ -36,7 +36,7 @@ export const SUPPORTED_ML_MODELS: SupportedMlModelDef[] = [
     algorithm: "Scikit-learn Ridge Regression",
     featureSchemaVersion: "1.2.0",
     description: "Fits monthly headcount trend regression with 95% confidence intervals and budget gap estimation.",
-    metrics: { inSampleMae: 0.42, inSampleRmse: 0.58, rSquared: 0.89 },
+    metrics: {},
   },
   {
     taskType: "candidate_match",
@@ -44,7 +44,7 @@ export const SUPPORTED_ML_MODELS: SupportedMlModelDef[] = [
     algorithm: "TF-IDF Vectorizer + Cosine Similarity",
     featureSchemaVersion: "1.2.0",
     description: "Scores candidate skills and experience against job criteria without protected attributes.",
-    metrics: { topTermsCoverage: 0.91, fairnessParityRatio: 1.0 },
+    metrics: {},
   },
   {
     taskType: "payroll_anomalies",
@@ -52,7 +52,7 @@ export const SUPPORTED_ML_MODELS: SupportedMlModelDef[] = [
     algorithm: "IsolationForest + Robust MAD Z-Score",
     featureSchemaVersion: "1.2.0",
     description: "Flags multi-variate outliers in gross salary, overtime spikes, and deduction ratios.",
-    metrics: { expectedContamination: 0.15, precisionAtK: 0.86 },
+    metrics: {},
   },
   {
     taskType: "attendance_anomalies",
@@ -60,7 +60,7 @@ export const SUPPORTED_ML_MODELS: SupportedMlModelDef[] = [
     algorithm: "IsolationForest + Duplicate Event Rule",
     featureSchemaVersion: "1.2.0",
     description: "Detects duplicate punch events, late clock-ins, and abnormal overtime duration.",
-    metrics: { expectedContamination: 0.2, precisionAtK: 0.89 },
+    metrics: {},
   },
   {
     taskType: "skills_gap",
@@ -68,7 +68,7 @@ export const SUPPORTED_ML_MODELS: SupportedMlModelDef[] = [
     algorithm: "Rule-Based Competency Vector Matching",
     featureSchemaVersion: "1.2.0",
     description: "Maps employee verified skills against departmental target requirements.",
-    metrics: { coverageBenchmarkPct: 82.5, complianceFloorPct: 100 },
+    metrics: {},
   },
   {
     taskType: "sentiment",
@@ -76,7 +76,7 @@ export const SUPPORTED_ML_MODELS: SupportedMlModelDef[] = [
     algorithm: "TF-IDF + LogisticRegression Classifier",
     featureSchemaVersion: "1.2.0",
     description: "Categorizes workplace feedback polarity and flags burnout signals from heavy overtime.",
-    metrics: { accuracyScore: 0.88, macroF1: 0.85 },
+    metrics: {},
   },
   {
     taskType: "performance_trends",
@@ -84,7 +84,7 @@ export const SUPPORTED_ML_MODELS: SupportedMlModelDef[] = [
     algorithm: "Statistical Z-Score & Distribution Quartiles",
     featureSchemaVersion: "1.2.0",
     description: "Calculates milestone completion velocity and flags off-track strategic objectives.",
-    metrics: { distributionMeanPct: 76.4, outlierDetectionZ: 2.5 },
+    metrics: {},
   },
 ];
 
@@ -107,10 +107,12 @@ export async function listRegisteredModels(organizationId: string) {
         algorithm: m.algorithm,
         featureSchemaVersion: m.featureSchemaVersion,
         activeVersionId: "1.2.0",
-        status: "deployed",
+        status: "awaiting_evaluation",
         description: m.description,
-        latestMetrics: m.metrics,
-        dataProvenance: "live_tenant_data",
+        latestMetrics: {},
+        dataProvenance: "not_yet_evaluated",
+        approvedByUserId: null as string | null,
+        approvedAt: null as string | null,
         updatedAt: new Date().toISOString(),
       }));
       IN_MEMORY_MODEL_REGISTRY.set(organizationId, list);
@@ -148,13 +150,13 @@ export async function listRegisteredModels(organizationId: string) {
           version: "1.2.0",
           featureSchemaVersion: def.featureSchemaVersion,
           algorithm: def.algorithm,
-          metricsJson: JSON.stringify(def.metrics),
-          dataProvenance: "live_tenant_data",
-          status: "deployed",
-          trainingSampleCount: 180,
-          approvedByUserId: "system_admin",
-          approvedAt: new Date(),
-          approvalComment: "Standard Kenya Enterprise HR baseline deployment",
+          metricsJson: JSON.stringify({}),
+          dataProvenance: "not_yet_evaluated",
+          status: "awaiting_evaluation",
+          trainingSampleCount: 0,
+          approvedByUserId: null,
+          approvedAt: null,
+          approvalComment: "Registered — awaiting real tenant evaluation run",
         });
       }
     }
@@ -189,12 +191,93 @@ export async function listRegisteredModels(organizationId: string) {
       status: v?.status || r.status,
       description: r.description,
       latestMetrics: parsedMetrics,
-      dataProvenance: v?.dataProvenance || "live_tenant_data",
-      approvedByUserId: v?.approvedByUserId,
+      dataProvenance: v?.dataProvenance || "not_yet_evaluated",
+      approvedByUserId: v?.approvedByUserId ?? null,
       approvedAt: v?.approvedAt?.toISOString() ?? null,
       updatedAt: r.updatedAt.toISOString(),
     };
   });
+}
+
+/**
+ * Records genuine evaluation metrics from an executed Python ML run into the Model Registry.
+ */
+export async function recordModelEvaluation(params: {
+  organizationId: string;
+  taskType: string;
+  metrics: Record<string, unknown>;
+  dataProvenance: string;
+  trainingSampleCount?: number;
+}) {
+  const { organizationId, taskType, metrics, dataProvenance, trainingSampleCount = 0 } = params;
+  if (!metrics || Object.keys(metrics).length === 0) return;
+
+  if (!process.env.DATABASE_URL) {
+    const list = await listRegisteredModels(organizationId);
+    const target = list.find((m) => m.taskType === taskType);
+    if (!target) return;
+    target.latestMetrics = metrics;
+    target.dataProvenance = dataProvenance;
+    if (target.status === "awaiting_evaluation") {
+      target.status = "evaluated";
+    }
+    target.updatedAt = new Date().toISOString();
+    return;
+  }
+
+  try {
+    const [model] = await db
+      .select()
+      .from(mlModelRegistryTable)
+      .where(
+        and(
+          eq(mlModelRegistryTable.organizationId, organizationId),
+          eq(mlModelRegistryTable.taskType, taskType),
+        ),
+      )
+      .limit(1);
+    if (!model) return;
+
+    const [versionRow] = await db
+      .select()
+      .from(mlModelVersionsTable)
+      .where(
+        and(
+          eq(mlModelVersionsTable.organizationId, organizationId),
+          eq(mlModelVersionsTable.modelRegistryId, model.id),
+        ),
+      )
+      .limit(1);
+
+    if (versionRow) {
+      await db
+        .update(mlModelVersionsTable)
+        .set({
+          metricsJson: JSON.stringify(metrics),
+          dataProvenance,
+          trainingSampleCount,
+          status: versionRow.status === "awaiting_evaluation" ? "evaluated" : versionRow.status,
+        })
+        .where(eq(mlModelVersionsTable.id, versionRow.id));
+
+      const entries = Object.entries(metrics).filter(
+        ([, val]) => typeof val === "number" || typeof val === "string",
+      );
+      for (const [metricName, val] of entries) {
+        await db.insert(mlEvaluationResultsTable).values({
+          organizationId,
+          modelVersionId: versionRow.id,
+          taskType,
+          metricName,
+          metricValue: String(val),
+          evaluationDatasetRef: dataProvenance,
+          isSyntheticBenchmark: dataProvenance === "synthetic_development_fixture",
+        });
+      }
+    }
+  } catch (err) {
+    console.warn("Failed to record ML model evaluation:", err);
+  }
 }
 
 /**
