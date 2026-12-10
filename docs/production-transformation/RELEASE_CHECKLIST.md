@@ -3,10 +3,10 @@
 ## 1. Automated Verification Summary (Observed)
 - **ESLint (`pnpm run lint`)**: Passed (exit 0)
 - **Strict TypeScript (`pnpm run typecheck`)**: Passed across all workspace packages (`scripts`, `api-server`, `mockup-sandbox`, `peopleos`, plus shared libs)
-- **Node.js API & Integration Suites (`pnpm run test`)**: **129 passed, 0 failed, 0 skipped** across **15 suites** (including PostgreSQL PGlite sequential execution of `0000`–`0009` migrations and `enterprise-transformation-sprint.test.ts`)
-- **Python ML Engine (`services/ml-engine/.venv/Scripts/python.exe -m unittest discover -s services/ml-engine/tests -v`)**: **Ran 6 tests in 2.713s — OK**
+- **Node.js API & Integration Suites (`pnpm run test`)**: **130 passed, 0 failed, 0 skipped** across **15 suites** (including PostgreSQL PGlite sequential execution of `0000`–`0009` migrations and `enterprise-transformation-sprint.test.ts`)
+- **Python ML Engine (`services/ml-engine/.venv/Scripts/python.exe -m unittest discover -s services/ml-engine/tests -v`)**: **Ran 6 tests in 3.155s — OK**
 - **Production Bundles (`pnpm run build`)**: Passed (`artifacts/api-server/dist/index.mjs`, `artifacts/peopleos/dist/public/`, `artifacts/mockup-sandbox/dist/`)
-- **Playwright Browser E2E (`pnpm run test:e2e`)**: **6 passed (28.7s)** across `payroll-workflow.spec.ts` and `leave-workflow.spec.ts`
+- **Playwright Browser E2E (`pnpm run test:e2e`)**: **6 passed (37.6s)** across `payroll-workflow.spec.ts` and `leave-workflow.spec.ts`
 
 ## 2. Pre-Deployment Production Environment Checklist
 - [ ] Set `NODE_ENV=production` and `PEOPLEOS_AUTH_MODE=clerk` (or `first_party` if explicitly permitted for standalone deployment)

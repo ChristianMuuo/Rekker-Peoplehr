@@ -301,6 +301,12 @@ export function SignIn({ routing, path, signUpUrl }: { routing?: string; path?: 
   const [loginError, setLoginError] = useState<string | null>(null);
   // eslint-disable-next-line react-hooks/rules-of-hooks
   const [submitting, setSubmitting] = useState(false);
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  const [forgotEmail, setForgotEmail] = useState('');
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  const [forgotResult, setForgotResult] = useState<string | null>(null);
 
   const allowSandboxQuickLogin = import.meta.env.VITE_PEOPLEOS_STRICT_API !== 'true';
 
@@ -367,7 +373,71 @@ export function SignIn({ routing, path, signUpUrl }: { routing?: string; path?: 
           {submitting ? 'Signing in…' : 'Sign In'}
           <ArrowRight size={16} />
         </button>
+        <div className="pt-1 text-right">
+          <button
+            type="button"
+            onClick={() => {
+              setShowForgotPassword((prev) => !prev);
+              setForgotEmail(email);
+              setForgotResult(null);
+            }}
+            className="text-xs font-semibold text-[#C71D1D] hover:underline"
+            data-testid="button-toggle-forgot-password"
+          >
+            {showForgotPassword ? 'Hide password recovery' : 'Forgot password?'}
+          </button>
+        </div>
       </form>
+
+      {showForgotPassword && (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setForgotResult(null);
+            const apiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined) || '';
+            const res = await fetch(`${apiBase}/api/auth/forgot-password`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ email: forgotEmail.trim() }),
+            });
+            const body = (await res.json().catch(() => ({}))) as {
+              message?: string;
+              deliveryMode?: string;
+              resetPreviewToken?: string;
+            };
+            if (!res.ok) {
+              setForgotResult(body.message || 'Unable to send reset request right now.');
+              return;
+            }
+            setForgotResult(
+              body.resetPreviewToken
+                ? `${body.message ?? 'Reset token generated.'} Token: ${body.resetPreviewToken}`
+                : body.message ?? 'If that email is registered, a password reset link has been sent.',
+            );
+          }}
+          className="mt-4 space-y-2.5 rounded-xl border border-stone-200 bg-stone-50 p-3.5"
+          data-testid="form-forgot-password"
+        >
+          <p className="text-xs font-bold text-stone-800">Recover account password</p>
+          <input
+            type="email"
+            required
+            value={forgotEmail}
+            onChange={(e) => setForgotEmail(e.target.value)}
+            placeholder="name@company.co.ke"
+            className="w-full rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs outline-none focus:border-[#C71D1D]"
+            data-testid="input-forgot-email"
+          />
+          <button type="submit" className="btn btn-secondary w-full text-xs" data-testid="button-forgot-submit">
+            Send reset link
+          </button>
+          {forgotResult && (
+            <p className="text-[11px] leading-4 text-stone-700 break-all" data-testid="text-forgot-result">
+              {forgotResult}
+            </p>
+          )}
+        </form>
+      )}
 
       {allowSandboxQuickLogin && (
         <>

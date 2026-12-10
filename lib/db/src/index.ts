@@ -1,17 +1,76 @@
+import fs from "node:fs";
+import path from "node:path";
+import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/node-postgres";
+import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import pg from "pg";
 import * as schema from "./schema";
 
 const { Pool } = pg;
 
+export type PeopleOsDb = ReturnType<typeof drizzle<typeof schema>>;
+
 let _pool: pg.Pool | null = null;
-let _db: ReturnType<typeof drizzle<typeof schema>> | null = null;
+let _pglite: PGlite | null = null;
+let _db: PeopleOsDb | null = null;
+
+function isPgliteDevUrl(url: string | undefined): url is string {
+  return Boolean(
+    url &&
+      /^pglite:\/\//i.test(url.trim()) &&
+      process.env.NODE_ENV !== "production",
+  );
+}
+
+function findWorkspaceRoot(startDir: string): string {
+  let cursor = path.resolve(startDir);
+  for (let i = 0; i < 6; i += 1) {
+    if (fs.existsSync(path.join(cursor, "pnpm-workspace.yaml"))) {
+      return cursor;
+    }
+    const parent = path.dirname(cursor);
+    if (parent === cursor) break;
+    cursor = parent;
+  }
+  return process.cwd();
+}
+
+function resolvePgliteDataDir(url: string): string | undefined {
+  const rawPath = url.trim().slice("pglite://".length).trim();
+  if (!rawPath || rawPath === "memory" || rawPath === ":memory:") {
+    return undefined;
+  }
+  const absDir = path.isAbsolute(rawPath)
+    ? rawPath
+    : path.resolve(findWorkspaceRoot(process.cwd()), rawPath);
+  fs.mkdirSync(absDir, { recursive: true });
+  return absDir;
+}
 
 function ensurePool(): pg.Pool {
   const url = process.env.DATABASE_URL;
   if (!url) {
     throw new Error("DATABASE_URL must be set to execute database operations.");
   }
+  if (/^pglite:\/\//i.test(url.trim())) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("pglite:// DATABASE_URL is forbidden in production.");
+    }
+    if (!_pglite) {
+      const dir = resolvePgliteDataDir(url);
+      _pglite = dir ? new PGlite(dir) : new PGlite();
+    }
+    const client = _pglite;
+    const compatPool = {
+      query: async (sql: string, params?: unknown[]) => client.query(sql, params),
+      exec: async (sql: string) => client.exec(sql),
+      end: async () => {
+        await client.close();
+      },
+    };
+    return compatPool as unknown as pg.Pool;
+  }
+
   if (!_pool) {
     _pool = new Pool({
       connectionString: url,
@@ -21,6 +80,18 @@ function ensurePool(): pg.Pool {
     });
   }
   return _pool;
+}
+
+function createDbInstance(): PeopleOsDb {
+  const url = process.env.DATABASE_URL;
+  if (isPgliteDevUrl(url)) {
+    if (!_pglite) {
+      const dir = resolvePgliteDataDir(url);
+      _pglite = dir ? new PGlite(dir) : new PGlite();
+    }
+    return drizzlePglite(_pglite, { schema }) as unknown as PeopleOsDb;
+  }
+  return drizzle(ensurePool(), { schema });
 }
 
 export const pool: pg.Pool = process.env.DATABASE_URL
@@ -33,12 +104,12 @@ export const pool: pg.Pool = process.env.DATABASE_URL
       },
     }));
 
-export const db: ReturnType<typeof drizzle<typeof schema>> = process.env.DATABASE_URL
-  ? (_db ??= drizzle(ensurePool(), { schema }))
-  : (new Proxy({} as ReturnType<typeof drizzle<typeof schema>>, {
+export const db: PeopleOsDb = process.env.DATABASE_URL
+  ? (_db ??= createDbInstance())
+  : (new Proxy({} as PeopleOsDb, {
       get(_target, prop) {
         if (!_db) {
-          _db = drizzle(ensurePool(), { schema });
+          _db = createDbInstance();
         }
         const value = (_db as unknown as Record<string | symbol, unknown>)[prop];
         return typeof value === "function" ? value.bind(_db) : value;
@@ -46,6 +117,12 @@ export const db: ReturnType<typeof drizzle<typeof schema>> = process.env.DATABAS
     }));
 
 export async function closeDbPool(): Promise<void> {
+  if (_pglite) {
+    const activeLite = _pglite;
+    _pglite = null;
+    _db = null;
+    await activeLite.close();
+  }
   if (_pool) {
     const active = _pool;
     _pool = null;

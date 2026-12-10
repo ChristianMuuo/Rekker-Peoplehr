@@ -8,6 +8,7 @@ import {
   derivePayrollRunStatusFromDisbursements,
   normalizeKenyanMsisdn,
 } from "../src/lib/mpesaService";
+import { validateRuntimeEnvironment } from "../src/config/env";
 
 async function withServer(fn: (baseUrl: string) => Promise<void>): Promise<void> {
   const server = http.createServer(app);
@@ -383,5 +384,22 @@ describe("Rekker PeopleOS — Enterprise Transformation Integration & Security V
       assert.notStrictEqual(overviewAfter.analyticsMode, "NOT_YET_EVALUATED");
       assert.ok(overviewAfter.models.attrition.evaluationMetrics?.cvRocAuc);
     });
+  });
+
+  test("7. Production environment strictly forbids local pglite:// DATABASE_URL", () => {
+    const check = validateRuntimeEnvironment(
+      {
+        NODE_ENV: "production",
+        DATABASE_URL: "pglite://./.local/rekker-poc-pgdata",
+        PEOPLEOS_AUTH_MODE: "clerk",
+        CLERK_SECRET_KEY: "sk_live_dummy_test",
+        CLERK_PUBLISHABLE_KEY: "pk_live_dummy_test",
+        PEOPLEOS_ENCRYPTION_KEY: "a-very-strong-independent-secret-key-32chars!",
+        PEOPLEOS_ALLOWED_ORIGINS: "https://hr.rekker.co.ke",
+      },
+      { throwOnFatal: false },
+    );
+    assert.strictEqual(check.valid, false);
+    assert.ok(check.errors.some((e) => e.includes("pglite://")));
   });
 });

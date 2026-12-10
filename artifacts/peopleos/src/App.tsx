@@ -1811,6 +1811,129 @@ function DemoAccessPage({ onUnlocked }: { onUnlocked?: () => void }) {
   );
 }
 
+function TokenPasswordActionPage({
+  mode,
+}: {
+  mode: 'accept_invite' | 'reset_password';
+}) {
+  const [, setLocation] = useLocation();
+  const initialToken = useMemo(() => {
+    if (typeof window === 'undefined') return '';
+    return new URLSearchParams(window.location.search).get('token') ?? '';
+  }, []);
+  const [token, setToken] = useState(initialToken);
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [doneMessage, setDoneMessage] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const isInvite = mode === 'accept_invite';
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (password !== confirmPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const endpoint = isInvite ? '/api/auth/accept-invite' : '/api/auth/reset-password';
+      await apiPost(endpoint, {
+        token: token.trim(),
+        password,
+        ...(isInvite ? {} : { newPassword: password }),
+      });
+      setDoneMessage(
+        isInvite
+          ? 'Your Rekker PeopleOS account is active. You can sign in now.'
+          : 'Your password has been reset cleanly. You can sign in now.',
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to complete request.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <AuthFrame>
+      <div className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-7 shadow-xl">
+        <div className="mb-5 text-center">
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-red-50 text-[#C71D1D]">
+            <ShieldCheck size={24} />
+          </div>
+          <h1 className="font-display text-2xl font-bold text-stone-900">
+            {isInvite ? 'Activate Your Account' : 'Reset Your Password'}
+          </h1>
+          <p className="mt-1 text-xs text-stone-500">
+            {isInvite
+              ? 'Choose a strong password (>=10 characters) to complete onboarding.'
+              : 'Enter the reset token from your email and choose a new password.'}
+          </p>
+        </div>
+
+        {doneMessage ? (
+          <div className="space-y-4 text-center" data-testid="box-token-action-success">
+            <p className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-semibold text-emerald-900">
+              {doneMessage}
+            </p>
+            <button
+              type="button"
+              onClick={() => setLocation('/sign-in')}
+              className="btn btn-primary w-full text-xs"
+            >
+              Continue to Sign In <ArrowRight size={14} />
+            </button>
+          </div>
+        ) : (
+          <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3" data-testid={`form-${mode}`}>
+            <label className="block">
+              <span className="label">Verification Token</span>
+              <input
+                type="text"
+                required
+                value={token}
+                onChange={(e) => setToken(e.target.value)}
+                className="field font-mono text-xs"
+                placeholder="Paste token from email link"
+              />
+            </label>
+            <label className="block">
+              <span className="label">New Password</span>
+              <input
+                type="password"
+                required
+                minLength={10}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="field"
+                placeholder="At least 10 characters (upper, lower, number, symbol)"
+              />
+            </label>
+            <label className="block">
+              <span className="label">Confirm Password</span>
+              <input
+                type="password"
+                required
+                minLength={10}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="field"
+              />
+            </label>
+            {error && <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800">{error}</p>}
+            <button type="submit" disabled={submitting} className="btn btn-primary w-full text-xs">
+              {submitting ? 'Saving…' : isInvite ? 'Activate Account' : 'Reset Password'}
+            </button>
+          </form>
+        )}
+      </div>
+    </AuthFrame>
+  );
+}
+
 function RoutedBoundary({ children }: { children: ReactNode }) {
   const [location] = useLocation();
   return <ErrorBoundary resetKey={location}>{children}</ErrorBoundary>;
@@ -1832,6 +1955,8 @@ function RouterContents() {
   return <RoutedBoundary><Switch>
     <Route path="/" component={AppHomeRedirect} />
     <Route path="/access">{() => <DemoAccessPage onUnlocked={() => setStaticUnlocked(true)} />}</Route>
+    <Route path="/accept-invite">{() => <TokenPasswordActionPage mode="accept_invite" />}</Route>
+    <Route path="/reset-password">{() => <TokenPasswordActionPage mode="reset_password" />}</Route>
     <Route path="/sign-in/*?" component={SignInPage} />
     <Route path="/sign-up/*?" component={SignUpPage} />
     <Route component={ProtectedRouter} />

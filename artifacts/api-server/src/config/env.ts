@@ -226,11 +226,18 @@ export function validateRuntimeEnvironment(
   const corsCheck = parseAllowedOrigins(env.PEOPLEOS_ALLOWED_ORIGINS, isProduction);
   errors.push(...corsCheck.errors);
 
-  if (isProduction && !env.DATABASE_URL?.trim()) {
+  const rawDbUrl = env.DATABASE_URL?.trim();
+  const isPgliteUrl = Boolean(rawDbUrl && /^pglite:\/\//i.test(rawDbUrl));
+
+  if (isProduction && !rawDbUrl) {
     errors.push("DATABASE_URL is required in production.");
   }
 
-  if (env.DATABASE_URL && !/^postgres(ql)?:\/\//i.test(env.DATABASE_URL.trim())) {
+  if (isProduction && isPgliteUrl) {
+    errors.push("Local pglite:// DATABASE_URL is forbidden in production. Provide a managed PostgreSQL connection string.");
+  }
+
+  if (rawDbUrl && !/^postgres(ql)?:\/\//i.test(rawDbUrl) && !isPgliteUrl) {
     errors.push("DATABASE_URL must be a valid PostgreSQL connection string.");
   }
 

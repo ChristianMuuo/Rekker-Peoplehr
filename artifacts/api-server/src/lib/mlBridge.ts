@@ -76,6 +76,13 @@ export async function runPythonMlTask<T = Record<string, unknown>>(
       cwd: path.dirname(paths.cliPath),
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
+      env: {
+        ...process.env,
+        OMP_NUM_THREADS: process.env.OMP_NUM_THREADS || "1",
+        OPENBLAS_NUM_THREADS: process.env.OPENBLAS_NUM_THREADS || "1",
+        MKL_NUM_THREADS: process.env.MKL_NUM_THREADS || "1",
+        NUMEXPR_NUM_THREADS: process.env.NUMEXPR_NUM_THREADS || "1",
+      },
     });
 
     let stdout = "";
