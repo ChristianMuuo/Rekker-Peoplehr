@@ -104,6 +104,7 @@ router.get("/hr-cases", async (req: Request, res: Response) => {
         items: list,
         total: list.length,
         accessScope: "HR_CASE_OFFICER_FULL",
+        accessScopeLabel: "HR Case Officer (Full Confidential Access)",
       });
       return;
     }
@@ -116,6 +117,7 @@ router.get("/hr-cases", async (req: Request, res: Response) => {
       items: own,
       total: own.length,
       accessScope: "EMPLOYEE_SELF_REDACTED",
+      accessScopeLabel: "Employee Self-Service (Confidential Notes Sealed)",
     });
     return;
   }
@@ -157,6 +159,9 @@ router.get("/hr-cases", async (req: Request, res: Response) => {
     ),
     total: rows.length,
     accessScope: isOfficer ? "HR_CASE_OFFICER_FULL" : "EMPLOYEE_SELF_REDACTED",
+    accessScopeLabel: isOfficer
+      ? "HR Case Officer (Full Confidential Access)"
+      : "Employee Self-Service (Confidential Notes Sealed)",
   });
 });
 

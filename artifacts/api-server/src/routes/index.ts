@@ -17,21 +17,27 @@ import learningRouter from "./learning";
 import mlRouter from "./ml";
 import hrCasesRouter from "./hrCases";
 import workforceErpRouter from "./workforceErp";
+import tradeRouter from "./trade";
 import brandsOshRouter from "./brandsOsh";
 import metricsRouter from "./metrics";
 import reportsRouter from "./reports";
+import authRouter from "./auth";
+import leaveAdminRouter from "./leaveAdmin";
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
+router.use(authRouter);
 router.use(hrCasesRouter);
 router.use(workforceErpRouter);
+router.use(tradeRouter);
 router.use(brandsOshRouter);
 router.use(metricsRouter);
 router.use(reportsRouter);
 router.use(phase2CoreHrRouter);
 router.use(peopleOsRouter);
 router.use(leaveRouter);
+router.use(leaveAdminRouter);
 router.use(auditRouter);
 router.use(recruitmentRouter);
 router.use(attendanceRouter);
