@@ -976,6 +976,146 @@ router.get("/payroll/p9a/:employeeId", async (req: Request, res: Response) => {
   });
 });
 
+async function getEmployeePayslips(organizationId: string, employeeId: string) {
+  const config = await getActiveStatutoryConfig(organizationId);
+  if (!process.env.DATABASE_URL) {
+    await ensureDemoRunsSeeded(organizationId);
+    return DEMO_PAYROLL_RUNS.filter((run) => run.organizationId === organizationId)
+      .flatMap((run) => buildDemoItemsForRun(run.id, run.period, config))
+      .filter((item) => item.employeeId === employeeId);
+  }
+
+  const rawItems = await db
+    .select({
+      id: payrollItemsTable.id,
+      payrollRunId: payrollItemsTable.payrollRunId,
+      employeeId: payrollItemsTable.employeeId,
+      baseSalary: payrollItemsTable.baseSalary,
+      allowances: payrollItemsTable.allowances,
+      overtimePay: payrollItemsTable.overtimePay,
+      grossPay: payrollItemsTable.grossPay,
+      nssfTier1: payrollItemsTable.nssfTier1,
+      nssfTier2: payrollItemsTable.nssfTier2,
+      totalNssf: payrollItemsTable.totalNssf,
+      sha: payrollItemsTable.sha,
+      housingLevy: payrollItemsTable.housingLevy,
+      taxablePay: payrollItemsTable.taxablePay,
+      netPaye: payrollItemsTable.netPaye,
+      totalDeductions: payrollItemsTable.totalDeductions,
+      netPay: payrollItemsTable.netPay,
+      period: payrollRunsTable.period,
+      runStatus: payrollRunsTable.status,
+    })
+    .from(payrollItemsTable)
+    .innerJoin(payrollRunsTable, eq(payrollItemsTable.payrollRunId, payrollRunsTable.id))
+    .where(
+      and(
+        eq(payrollRunsTable.organizationId, organizationId),
+        eq(payrollItemsTable.employeeId, employeeId),
+      ),
+    )
+    .orderBy(desc(payrollRunsTable.period));
+  const [employee] = await db
+    .select()
+    .from(employeesTable)
+    .where(
+      and(
+        eq(employeesTable.id, employeeId),
+        eq(employeesTable.organizationId, organizationId),
+      ),
+    )
+    .limit(1);
+  return rawItems.map((item) => ({
+    ...item,
+    employeeNumber: employee?.employeeNumber ?? "REK",
+    employeeName: employee ? `${employee.firstName} ${employee.lastName}` : "Employee",
+    kraPinMasked: maskKraPin(employee?.kraPin),
+  }));
+}
+
+router.get(
+  "/payroll/employees/:employeeId/payslips",
+  async (req: Request, res: Response) => {
+    const membership = await ensureMembership(req, res);
+    if (!membership) return;
+    const employeeId = String(req.params.employeeId ?? "");
+    const isViewer = (payrollViewRoles as readonly string[]).includes(membership.role);
+    if (!isViewer && membership.employeeId !== employeeId) {
+      res.status(403).json({ error: "Access denied to another employee's payslips." });
+      return;
+    }
+    const payslips = await getEmployeePayslips(membership.organizationId, employeeId);
+    res.json({ employeeId, payslips, totalCount: payslips.length });
+  },
+);
+
+router.get("/payroll/my-payslips", async (req: Request, res: Response) => {
+  const membership = await ensureMembership(req, res);
+  if (!membership) return;
+  if (!membership.employeeId) {
+    res.status(403).json({ error: "Your account is not linked to an employee record." });
+    return;
+  }
+  const payslips = await getEmployeePayslips(
+    membership.organizationId,
+    membership.employeeId,
+  );
+  res.json({ employeeId: membership.employeeId, payslips, totalCount: payslips.length });
+});
+
+router.get("/payroll/payslips/:itemId", async (req: Request, res: Response) => {
+  const membership = await ensureMembership(req, res);
+  if (!membership) return;
+  const itemId = String(req.params.itemId ?? "");
+  const isViewer = (payrollViewRoles as readonly string[]).includes(membership.role);
+  let payslip: Awaited<ReturnType<typeof getEmployeePayslips>>[number] | undefined;
+
+  if (!process.env.DATABASE_URL) {
+    await ensureDemoRunsSeeded(membership.organizationId);
+    const config = await getActiveStatutoryConfig(membership.organizationId);
+    for (const run of DEMO_PAYROLL_RUNS.filter(
+      (candidate) => candidate.organizationId === membership.organizationId,
+    )) {
+      payslip = buildDemoItemsForRun(run.id, run.period, config).find(
+        (item) => item.id === itemId,
+      );
+      if (payslip) break;
+    }
+  } else {
+    const [item] = await db
+      .select({
+        id: payrollItemsTable.id,
+        employeeId: payrollItemsTable.employeeId,
+      })
+      .from(payrollItemsTable)
+      .innerJoin(payrollRunsTable, eq(payrollItemsTable.payrollRunId, payrollRunsTable.id))
+      .where(
+        and(
+          eq(payrollRunsTable.organizationId, membership.organizationId),
+          eq(payrollItemsTable.id, itemId),
+        ),
+      )
+      .limit(1);
+    if (item) {
+      const employeePayslips = await getEmployeePayslips(
+        membership.organizationId,
+        item.employeeId,
+      );
+      payslip = employeePayslips.find((candidate) => candidate.id === item.id);
+    }
+  }
+
+  if (!payslip) {
+    res.status(404).json({ error: "Payslip item not found." });
+    return;
+  }
+  if (!isViewer && membership.employeeId !== payslip.employeeId) {
+    res.status(403).json({ error: "Access denied to another employee's payslip." });
+    return;
+  }
+  res.json({ payslip });
+});
+
 // GET /api/payroll/anomalies - Fixed route path (was wrongly /api/payroll/anomalies!)
 router.get("/payroll/anomalies", async (req: Request, res: Response) => {
   const membership = await requireRoles(req, res, payrollViewRoles);

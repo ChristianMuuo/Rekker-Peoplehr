@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
 import healthRouter from "./health";
+import leaveAdminRouter from "./leaveAdmin";
 import phase2CoreHrRouter from "./phase2CoreHr";
 import peopleOsRouter from "./peopleos";
 import leaveRouter from "./leave";
@@ -17,6 +18,7 @@ import learningRouter from "./learning";
 import mlRouter from "./ml";
 import hrCasesRouter from "./hrCases";
 import workforceErpRouter from "./workforceErp";
+import tradeRouter from "./trade";
 import brandsOshRouter from "./brandsOsh";
 import metricsRouter from "./metrics";
 import reportsRouter from "./reports";
@@ -24,6 +26,8 @@ import reportsRouter from "./reports";
 const router: IRouter = Router();
 
 router.use(healthRouter);
+router.use(leaveAdminRouter);
+router.use(tradeRouter);
 router.use(hrCasesRouter);
 router.use(workforceErpRouter);
 router.use(brandsOshRouter);
