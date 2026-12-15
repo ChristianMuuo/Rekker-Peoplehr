@@ -1,5 +1,4 @@
 import crypto from "node:crypto";
-import { demoDate, demoDateTime } from "../lib/demoDateOffset";
 import { and, desc, eq } from "drizzle-orm";
 import { Router, type IRouter, type Request, type Response } from "express";
 import { db, expensesTable } from "@workspace/db";
@@ -40,7 +39,7 @@ interface DemoExpense {
   createdAt: string;
 }
 
-export const DEMO_EXPENSES: DemoExpense[] = [
+const DEMO_EXPENSES: DemoExpense[] = [
   {
     id: "exp-001",
     organizationId: "rekker-demo",
@@ -49,14 +48,14 @@ export const DEMO_EXPENSES: DemoExpense[] = [
     title: "Nakuru Cold-Chain Distributor Audit Travel & Fuel",
     category: "Travel & Fleet",
     amountKes: 14800,
-    incurredDate: demoDate(-4),
+    incurredDate: "2026-03-04",
     receiptReference: "KRA-ETR-991827",
     notes: "Overnight route audit across Nakuru & Naivasha hubs.",
     status: "pending",
     approverUserId: null,
     decisionComment: null,
     decidedAt: null,
-    createdAt: demoDateTime(-4, "15:10:00"),
+    createdAt: "2026-03-04T15:10:00.000Z",
   },
   {
     id: "exp-002",
@@ -66,31 +65,14 @@ export const DEMO_EXPENSES: DemoExpense[] = [
     title: "Trade Activation POS Display Print Materials",
     category: "Commercial Marketing",
     amountKes: 28500,
-    incurredDate: demoDate(-10),
-    receiptReference: `INV-${new Date().getUTCFullYear()}-441`,
+    incurredDate: "2026-02-27",
+    receiptReference: "INV-2026-441",
     notes: "Nairobi Westlands retail distributor launch kits.",
     status: "approved",
     approverUserId: "user_demo_admin_01",
-    decisionComment: "Approved within brand activation budget.",
-    decidedAt: demoDateTime(-9, "10:20:00"),
-    createdAt: demoDateTime(-10, "11:00:00"),
-  },
-  {
-    id: "exp-003",
-    organizationId: "rekker-demo",
-    employeeId: "10000000-0000-4000-8000-000000000001",
-    employeeName: "Achieng Odhiambo",
-    title: "Filling Line Calibration Reagents & Test Consumables",
-    category: "Operations & Lab",
-    amountKes: 18400,
-    incurredDate: demoDate(-2),
-    receiptReference: "KRA-ETR-774910",
-    notes: "Emergency pH buffer calibration standards for Line B.",
-    status: "pending",
-    approverUserId: null,
-    decisionComment: null,
-    decidedAt: null,
-    createdAt: demoDateTime(-2, "08:30:00"),
+    decisionComment: "Approved within Q1 brand activation budget.",
+    decidedAt: "2026-02-28T10:20:00.000Z",
+    createdAt: "2026-02-27T11:00:00.000Z",
   },
 ];
 
@@ -247,13 +229,6 @@ router.post("/expenses/:expenseId/decision", async (req: Request, res: Response)
       res.status(404).json({ error: "Expense claim not found." });
       return;
     }
-    if (membership.employeeId && item.employeeId === membership.employeeId) {
-      res.status(403).json({
-        error: "Maker-Checker policy violation: You cannot approve or decide your own expense claim.",
-        code: "MAKER_CHECKER_VIOLATION",
-      });
-      return;
-    }
     item.status = nextStatus;
     item.approverUserId = membership.userId;
     item.decisionComment = comment ? sanitizeText(comment, 240) : null;
@@ -269,30 +244,6 @@ router.post("/expenses/:expenseId/decision", async (req: Request, res: Response)
       isDemo: true,
     });
     res.json(item);
-    return;
-  }
-
-  const [existing] = await db
-    .select()
-    .from(expensesTable)
-    .where(
-      and(
-        eq(expensesTable.id, expenseId),
-        eq(expensesTable.organizationId, membership.organizationId),
-      ),
-    )
-    .limit(1);
-
-  if (!existing) {
-    res.status(404).json({ error: "Expense claim not found." });
-    return;
-  }
-
-  if (membership.employeeId && existing.employeeId === membership.employeeId) {
-    res.status(403).json({
-      error: "Maker-Checker policy violation: You cannot approve or decide your own expense claim.",
-      code: "MAKER_CHECKER_VIOLATION",
-    });
     return;
   }
 

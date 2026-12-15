@@ -1,25 +1,6 @@
 // REKKER PeopleOS Enterprise Data Store & Business Engine
 // Kenya-localized HR, Payroll, ATS, Attendance, Performance & Multi-Agent Intelligence
 
-function mockDate(deltaDays: number): string {
-  const d = new Date(Date.now() + 3 * 60 * 60 * 1000);
-  d.setDate(d.getDate() + deltaDays);
-  return d.toISOString().slice(0, 10);
-}
-function mockDateTime(deltaDays: number, timeUtc = '09:00:00'): string {
-  return `${mockDate(deltaDays)}T${timeUtc}Z`;
-}
-function mockCurrentPeriod(): string {
-  const d = new Date(Date.now() + 3 * 60 * 60 * 1000);
-  return d.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-}
-function mockShortMonthLabel(deltaMonths: number): string {
-  const d = new Date(Date.now() + 3 * 60 * 60 * 1000);
-  d.setUTCDate(1);
-  d.setUTCMonth(d.getUTCMonth() + deltaMonths);
-  return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
-}
-
 export interface Department {
   id: string;
   code: string;
@@ -179,26 +160,33 @@ export interface TrainingCourse {
   status: 'mandatory' | 'elective';
 }
 
-// Kenya Statutory Calculation Engine (2026 Year 4 NSSF + Tax-Allowable SHIF/AHL baseline; NEEDS_LEGAL_REVIEW)
+// Kenya Statutory Calculation Engine
 export function calculateKenyaPayroll(grossSalary: number, allowances: number = 0, overtime: number = 0) {
-  const totalGross = Math.max(0, grossSalary + allowances + overtime);
+  const totalGross = grossSalary + allowances + overtime;
 
-  // NSSF Year 4 (effective Feb 2026): 6% Tier I up to KES 9,000, Tier II up to KES 108,000
-  const nssfTier1 = Math.min(totalGross, 9000) * 0.06;
-  const tier2Salary = Math.max(0, Math.min(totalGross, 108000) - 9000);
+  // NSSF (Versioned 2024/2026 rates)
+  // Tier 1: 6% of lower limit up to KES 8,000 = KES 480
+  const nssfTier1 = Math.min(totalGross, 8000) * 0.06;
+  // Tier 2: 6% of salary between KES 8,001 and KES 72,000 (cap KES 64,000 band = KES 3,840)
+  const tier2Salary = Math.max(0, Math.min(totalGross, 72000) - 8000);
   const nssfTier2 = tier2Salary * 0.06;
   const totalNssf = Math.round(nssfTier1 + nssfTier2);
 
-  // SHIF (Social Health Authority): 2.75% of Gross, min KES 300 (pre-PAYE allowable under Tax Laws Amendment Act 2024)
-  const sha = totalGross > 0 ? Math.max(300, Math.round(totalGross * 0.0275)) : 0;
+  // SHA (Social Health Authority - replaces NHIF): 2.75% of Gross, min KES 300
+  const sha = Math.max(300, Math.round(totalGross * 0.0275));
 
-  // Affordable Housing Levy (AHL): 1.5% of Gross (pre-PAYE allowable under Tax Laws Amendment Act 2024)
+  // Affordable Housing Levy (AHL): 1.5% of Gross
   const housingLevy = Math.round(totalGross * 0.015);
 
-  // Taxable Pay (after NSSF, SHIF & AHL)
-  const taxablePay = Math.max(0, totalGross - totalNssf - sha - housingLevy);
+  // Taxable Pay
+  const taxablePay = Math.max(0, totalGross - totalNssf);
 
-  // PAYE Tax Bands (Income Tax Act Cap. 470)
+  // PAYE Tax Bands (Kenya Finance Act 2023/2024/2026)
+  // 1. First KES 24,000 @ 10% = 2,400
+  // 2. Next KES 8,333 @ 25% = 2,083.25
+  // 3. Next KES 467,667 @ 30% = up to 140,300.10
+  // 4. Next KES 300,000 @ 32.5% = up to 97,500
+  // 5. Above KES 800,000 @ 35%
   let tax = 0;
   let remaining = taxablePay;
 
@@ -227,12 +215,12 @@ export function calculateKenyaPayroll(grossSalary: number, allowances: number = 
   }
 
   const payeBeforeRelief = Math.round(tax);
-  const personalRelief = totalGross > 0 ? 2400 : 0;
-  const insuranceRelief = 0; // Pre-tax SHIF deduction replaces insurance relief under Tax Laws Amendment Act 2024
+  const personalRelief = 2400; // Monthly personal relief KES 2,400
+  const insuranceRelief = Math.min(Math.round(sha * 0.15), 5000); // 15% of health contribution relief
   const netPaye = Math.max(0, payeBeforeRelief - personalRelief - insuranceRelief);
 
   const totalDeductions = totalNssf + sha + housingLevy + netPaye;
-  const netPay = Math.max(0, Math.round(totalGross - totalDeductions));
+  const netPay = Math.round(totalGross - totalDeductions);
 
   return {
     grossPay: totalGross,
@@ -453,7 +441,7 @@ const INITIAL_EMPLOYEES: Employee[] = [
     allowances: 10000,
     startDate: '2024-02-01',
     probationEndDate: null,
-    contractEndDate: mockDate(35),
+    contractEndDate: '2026-04-30',
     emergencyContact: { name: 'Demo Emergency Contact 06', relationship: 'Spouse', phone: '+254 700 000 106' },
     skills: ['Content Production', 'Performance Marketing', 'SEO', 'Influencer Management'],
   },
@@ -503,8 +491,8 @@ const INITIAL_EMPLOYEES: Employee[] = [
     status: 'probation',
     baseSalary: 135000,
     allowances: 10000,
-    startDate: mockDate(-70),
-    probationEndDate: mockDate(20),
+    startDate: '2026-01-15',
+    probationEndDate: '2026-04-15',
     contractEndDate: null,
     emergencyContact: { name: 'Demo Emergency Contact 08', relationship: 'Father', phone: '+254 700 000 108' },
     skills: ['Recruitment', 'Onboarding Experience', 'Employer Branding', 'Employee Engagement'],
@@ -569,13 +557,13 @@ const INITIAL_LEAVE_REQUESTS: LeaveRequest[] = [
     employeeId: 'emp_04',
     employeeName: 'Wanjiku Kimani',
     leaveType: 'annual',
-    startDate: mockDate(-45),
-    endDate: mockDate(-33),
+    startDate: '2026-03-02',
+    endDate: '2026-03-13',
     days: 10,
     reason: 'Annual family break and rest',
     status: 'approved',
-    submittedAt: mockDateTime(-60, '08:30:00'),
-    decidedAt: mockDateTime(-59, '10:00:00'),
+    submittedAt: '2026-02-15T08:30:00Z',
+    decidedAt: '2026-02-16T10:00:00Z',
     approverComment: 'Approved. Fleet coverage arranged with team.',
   },
   {
@@ -583,12 +571,12 @@ const INITIAL_LEAVE_REQUESTS: LeaveRequest[] = [
     employeeId: 'emp_06',
     employeeName: 'Brian Kiprotich',
     leaveType: 'annual',
-    startDate: mockDate(5),
-    endDate: mockDate(12),
+    startDate: '2026-03-20',
+    endDate: '2026-03-27',
     days: 6,
     reason: 'Personal development study leave',
     status: 'pending',
-    submittedAt: mockDateTime(-3, '11:45:00'),
+    submittedAt: '2026-03-01T11:45:00Z',
     decidedAt: null,
     approverComment: null,
   },
@@ -597,12 +585,12 @@ const INITIAL_LEAVE_REQUESTS: LeaveRequest[] = [
     employeeId: 'emp_02',
     employeeName: 'Mwangi Kariuki',
     leaveType: 'paternity',
-    startDate: mockDate(14),
-    endDate: mockDate(27),
-    days: 14,
-    reason: 'Paternity leave following delivery (Employment Act s.29(8) — 2 weeks)',
+    startDate: '2026-04-06',
+    endDate: '2026-04-17',
+    days: 10,
+    reason: 'Paternity leave following delivery',
     status: 'pending',
-    submittedAt: mockDateTime(-2, '09:15:00'),
+    submittedAt: '2026-03-04T09:15:00Z',
     decidedAt: null,
     approverComment: null,
   },
@@ -611,13 +599,13 @@ const INITIAL_LEAVE_REQUESTS: LeaveRequest[] = [
     employeeId: 'emp_10',
     employeeName: 'Sarah Njeri',
     leaveType: 'sick',
-    startDate: mockDate(-20),
-    endDate: mockDate(-18),
+    startDate: '2026-02-10',
+    endDate: '2026-02-12',
     days: 3,
     reason: 'Medical recovery with doctor note',
     status: 'approved',
-    submittedAt: mockDateTime(-20, '07:00:00'),
-    decidedAt: mockDateTime(-20, '09:30:00'),
+    submittedAt: '2026-02-10T07:00:00Z',
+    decidedAt: '2026-02-10T09:30:00Z',
     approverComment: 'Get well soon. Medical certificate filed.',
   },
 ];
@@ -630,16 +618,16 @@ const INITIAL_AUDIT_EVENTS: AuditEvent[] = [
     targetType: 'leave_request',
     targetId: 'leave_req_01',
     summary: 'Approved 10 days annual leave for Wanjiku Kimani',
-    occurredAt: mockDateTime(-10, '10:00:00'),
+    occurredAt: '2026-02-16T10:00:00Z',
   },
   {
     id: 'audit_02',
     actor: 'Dennis Otieno (Finance)',
     action: 'PAYROLL_GENERATION',
     targetType: 'payroll_period',
-    targetId: `payroll_${mockDate(-30).slice(0, 7).replace('-', '_')}`,
-    summary: 'Calculated and generated prior month payroll run with statutory KRA/NSSF/SHA deductions',
-    occurredAt: mockDateTime(-15, '16:20:00'),
+    targetId: 'payroll_2026_02',
+    summary: 'Calculated and generated February 2026 payroll run with statutory KRA/NSSF/SHA deductions',
+    occurredAt: '2026-02-25T16:20:00Z',
   },
   {
     id: 'audit_03',
@@ -648,7 +636,7 @@ const INITIAL_AUDIT_EVENTS: AuditEvent[] = [
     targetType: 'candidate',
     targetId: 'cand_02',
     summary: 'Advanced candidate Evans Kiprono to Technical Interview stage for Logistics Requisition',
-    occurredAt: mockDateTime(-5, '14:10:00'),
+    occurredAt: '2026-03-03T14:10:00Z',
   },
   {
     id: 'audit_04',
@@ -657,7 +645,7 @@ const INITIAL_AUDIT_EVENTS: AuditEvent[] = [
     targetType: 'employee',
     targetId: 'emp_08',
     summary: 'Logged 60-day positive performance milestone for Faith Chebet',
-    occurredAt: mockDateTime(-3, '09:30:00'),
+    occurredAt: '2026-03-05T09:30:00Z',
   },
 ];
 
@@ -762,7 +750,7 @@ const INITIAL_CANDIDATES: Candidate[] = [
     experienceYears: 3,
     matchScore: 78,
     skillsSummary: 'Laboratory quality testing, batch viscosity monitoring, water filtration chemistry.',
-    appliedDate: mockDate(-4),
+    appliedDate: '2026-03-02',
   },
 ];
 
@@ -772,7 +760,7 @@ const INITIAL_ATTENDANCE: AttendanceRecord[] = [
     employeeId: 'emp_01',
     employeeName: 'Achieng Odhiambo',
     departmentId: 'dept_mfg_01',
-    date: mockDate(0),
+    date: '2026-03-06',
     shift: 'Morning (06:00 - 14:00)',
     clockIn: '05:52',
     clockOut: '14:15',
@@ -784,7 +772,7 @@ const INITIAL_ATTENDANCE: AttendanceRecord[] = [
     employeeId: 'emp_02',
     employeeName: 'Mwangi Kariuki',
     departmentId: 'dept_mfg_01',
-    date: mockDate(0),
+    date: '2026-03-06',
     shift: 'Morning (06:00 - 14:00)',
     clockIn: '05:58',
     clockOut: '14:30',
@@ -796,7 +784,7 @@ const INITIAL_ATTENDANCE: AttendanceRecord[] = [
     employeeId: 'emp_03',
     employeeName: 'Juma Omondi',
     departmentId: 'dept_dist_02',
-    date: mockDate(0),
+    date: '2026-03-06',
     shift: 'Day (08:30 - 17:00)',
     clockIn: '08:48',
     clockOut: null,
@@ -809,7 +797,7 @@ const INITIAL_ATTENDANCE: AttendanceRecord[] = [
     employeeId: 'emp_05',
     employeeName: 'Brenda Mutheu',
     departmentId: 'dept_brand_03',
-    date: mockDate(0),
+    date: '2026-03-06',
     shift: 'Day (08:30 - 17:00)',
     clockIn: '08:25',
     clockOut: null,
@@ -821,7 +809,7 @@ const INITIAL_ATTENDANCE: AttendanceRecord[] = [
     employeeId: 'emp_07',
     employeeName: 'David Kibet',
     departmentId: 'dept_people_04',
-    date: mockDate(0),
+    date: '2026-03-06',
     shift: 'Day (08:30 - 17:00)',
     clockIn: '08:15',
     clockOut: null,
@@ -871,7 +859,7 @@ const INITIAL_GOALS: Goal[] = [
     title: 'Complete 30-60-90 Day Onboarding SLA Index for 100% of New Hires',
     description: 'Ensure all recruits receive digital asset handovers, compliance briefings and manager 30-day reviews within target.',
     category: 'Operational',
-    targetDate: mockDate(20),
+    targetDate: '2026-04-15',
     progress: 90,
     status: 'in_progress',
   },
@@ -1147,7 +1135,7 @@ class PeopleOsStore {
   getCourses() { return [...this.courses]; }
 
   // Payroll Generation (Kenya Versioned Engine)
-  getPayrollRecords(period: string = mockCurrentPeriod()): PayrollRecord[] {
+  getPayrollRecords(period: string = 'March 2026'): PayrollRecord[] {
     return this.employees.map(emp => {
       const calc = calculateKenyaPayroll(emp.baseSalary, emp.allowances, 0);
       return {
@@ -1194,12 +1182,12 @@ class PeopleOsStore {
     }).length;
 
     const monthlyHeadcount = [
-      { month: mockShortMonthLabel(-5), count: Math.max(1, totalHeadcount - 2) },
-      { month: mockShortMonthLabel(-4), count: Math.max(1, totalHeadcount - 2) },
-      { month: mockShortMonthLabel(-3), count: Math.max(1, totalHeadcount - 1) },
-      { month: mockShortMonthLabel(-2), count: Math.max(1, totalHeadcount - 1) },
-      { month: mockShortMonthLabel(-1), count: totalHeadcount },
-      { month: mockShortMonthLabel(0), count: totalHeadcount },
+      { month: 'Oct 2025', count: 8 },
+      { month: 'Nov 2025', count: 8 },
+      { month: 'Dec 2025', count: 9 },
+      { month: 'Jan 2026', count: 9 },
+      { month: 'Feb 2026', count: 10 },
+      { month: 'Mar 2026', count: totalHeadcount },
     ];
 
     const departmentHeadcount = this.departments.map(d => ({
@@ -1215,21 +1203,21 @@ class PeopleOsStore {
         id: 'prio_01',
         category: 'STATUTORY_COMPLIANCE',
         title: 'KRA Monthly PAYE & Housing Levy Filing Due',
-        description: `Statutory returns for ${mockCurrentPeriod()} must be validated and filed before the 9th on KRA iTax portal.`,
+        description: 'Statutory returns for March 2026 must be validated and filed before the 9th on KRA iTax portal.',
         source: 'Payroll Engine',
       },
       {
         id: 'prio_02',
         category: 'CONTRACT_EXPIRY',
         title: `${expiringContracts} Fixed-term Contract Approaching Expiry`,
-        description: `Brian Kiprotich (Digital Specialist) contract ends on ${mockDate(35)}. Review renewal decision.`,
+        description: 'Brian Kiprotich (Digital Specialist) contract ends on 2026-04-30. Review renewal decision.',
         source: 'Workforce Records',
       },
       {
         id: 'prio_03',
         category: 'PROBATION_REVIEW',
         title: `${probationHeadcount} Employee Ready for 90-Day Probation Assessment`,
-        description: `Faith Chebet completes 90-day probation on ${mockDate(20)}. Schedule manager performance signoff.`,
+        description: 'Faith Chebet completes 90-day probation on 2026-04-15. Schedule manager performance signoff.',
         source: 'People Operations',
       },
       {

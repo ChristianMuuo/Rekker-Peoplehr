@@ -19,7 +19,6 @@ import {
 import { PEOPLEOS_ROLES } from "../middlewares/peopleosAccess";
 import { DEMO_DEPARTMENTS_LIST, DEMO_EMPLOYEES_LIST } from "../routes/peopleos";
 import { DEMO_LEAVE_POLICIES, DEMO_LEAVE_STORE } from "../routes/leave";
-import { demoMonthLabel } from "../lib/demoDateOffset";
 import { recordAuditEvent } from "../lib/auditService";
 
 export interface RagPolicy {
@@ -601,7 +600,7 @@ export async function executeScopedTool(
       return {
         allowed: true,
         data: {
-          period: demoMonthLabel(0),
+          period: "March 2026",
           totalGrossPayKes: 2280000,
           totalNetPayKes: 1695420,
           statutoryRemittancesKes: 584580,

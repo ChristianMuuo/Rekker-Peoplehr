@@ -9,12 +9,7 @@ import {
   payrollRunsTable,
 } from "@workspace/db";
 import { recordAuditEvent } from "../lib/auditService";
-import {
-  demoDateTime,
-  demoMonthLabel,
-  demoYearNumber,
-  demoYtdMonthNames,
-} from "../lib/demoDateOffset";
+import { PERMISSIONS } from "../lib/authorization";
 import {
   activateStatutoryConfig,
   calculateKenyaStatutoryWithConfig,
@@ -22,17 +17,20 @@ import {
   getActiveStatutoryConfig,
   listStatutoryConfigs,
   saveStatutoryConfig,
+  verifyStatutoryConfig,
   type StatutoryRuleConfig,
 } from "../lib/kenyaPayrollEngine";
 import {
   initiateMpesaSalaryPayout,
   isMpesaLiveConfigured,
 } from "../lib/mpesaService";
-import { maskKraPin } from "../lib/security";
+import { computeBlindIndex, maskKraPin } from "../lib/security";
+import { serializeSafeCsv } from "../services/rfc4180Csv";
 import {
   ensureMembership,
   isDemoAuthPermitted,
   PEOPLEOS_ROLES,
+  requirePermission,
   requireRoles,
 } from "../middlewares/peopleosAccess";
 import { DEMO_EMPLOYEES_LIST } from "./peopleos";
@@ -161,17 +159,15 @@ function buildDemoItemsForRun(
 async function ensureDemoRunsSeeded(organizationId: string) {
   if (DEMO_PAYROLL_RUNS.some((r) => r.organizationId === organizationId)) return;
   const cfg = await getActiveStatutoryConfig(organizationId);
-  const currentPeriod = demoMonthLabel(0);
-  const previousPeriod = demoMonthLabel(-1);
-  const currentItems = buildDemoItemsForRun("run_2026_03", currentPeriod, cfg);
-  const sum = (fn: (x: (typeof currentItems)[number]) => number) =>
-    currentItems.reduce((acc, i) => acc + fn(i), 0);
+  const marchItems = buildDemoItemsForRun("run_2026_03", "March 2026", cfg);
+  const sum = (fn: (x: (typeof marchItems)[number]) => number) =>
+    marchItems.reduce((acc, i) => acc + fn(i), 0);
 
   DEMO_PAYROLL_RUNS.push(
     {
       id: "run_2026_03",
       organizationId,
-      period: currentPeriod,
+      period: "March 2026",
       totalGross: sum((x) => x.grossPay),
       totalNet: sum((x) => x.netPay),
       totalPaye: sum((x) => x.netPaye),
@@ -185,9 +181,9 @@ async function ensureDemoRunsSeeded(organizationId: string) {
       isDemo: true,
     },
     {
-      id: "run_prev_month",
+      id: "run_2026_02",
       organizationId,
-      period: previousPeriod,
+      period: "February 2026",
       totalGross: sum((x) => x.grossPay) - 45000,
       totalNet: sum((x) => x.netPay) - 31000,
       totalPaye: sum((x) => x.netPaye) - 11000,
@@ -196,7 +192,7 @@ async function ensureDemoRunsSeeded(organizationId: string) {
       totalHousingLevy: sum((x) => x.housingLevy) - 675,
       status: "disbursed",
       approvedBy: "Dennis Otieno (payroll_officer)",
-      approvedAt: demoDateTime(-32, "14:00:00"),
+      approvedAt: "2026-02-25T14:00:00Z",
       createdByUserId: "user_demo_admin_01",
       isDemo: true,
     },
@@ -291,6 +287,49 @@ router.post(
   },
 );
 
+// POST /api/payroll/statutory-configs/:configId/verify — Author-independent statutory review
+router.post(
+  "/payroll/statutory-configs/:configId/verify",
+  async (req: Request, res: Response) => {
+    const membership = await requirePermission(
+      req,
+      res,
+      PERMISSIONS.PAYROLL_VERIFY_STATUTORY,
+    );
+    if (!membership) return;
+
+    const configId = String(req.params.configId ?? "");
+    try {
+      const verified = await verifyStatutoryConfig(
+        membership.organizationId,
+        configId,
+        membership.userId,
+      );
+      if (!verified) {
+        res.status(404).json({ error: "Statutory config not found for your organization." });
+        return;
+      }
+
+      await recordAuditEvent({
+        organizationId: membership.organizationId,
+        actorUserId: membership.userId,
+        actor: membership.role,
+        action: "STATUTORY_CONFIG_VERIFIED",
+        targetType: "statutory_config",
+        targetId: verified.id,
+        summary: `Verified Kenyan statutory schedule "${verified.name}" (source: ${verified.sourceUrl ?? "not cited"})`,
+        critical: true,
+      });
+
+      res.json(verified);
+    } catch (err) {
+      res.status(403).json({
+        error: err instanceof Error ? err.message : "Failed to verify statutory config.",
+      });
+    }
+  },
+);
+
 // GET /api/payroll/runs
 router.get("/payroll/runs", async (req: Request, res: Response) => {
   const membership = await requireRoles(req, res, payrollViewRoles);
@@ -335,7 +374,7 @@ router.get("/payroll/runs/:runId/items", async (req: Request, res: Response) => 
   if (!membership) return;
 
   const runId = String(req.params.runId ?? "");
-  const isPayrollViewer = (payrollViewRoles as readonly string[]).includes(membership.role);
+  const isPayrollViewer = payrollViewRoles.includes(membership.role as any);
   const cfg = await getActiveStatutoryConfig(membership.organizationId);
 
   if (!process.env.DATABASE_URL) {
@@ -593,6 +632,14 @@ router.post("/payroll/approve", async (req: Request, res: Response) => {
       res.status(404).json({ error: "Payroll run not found." });
       return;
     }
+    const activeCfg = await getActiveStatutoryConfig(membership.organizationId);
+    if (activeCfg.verificationStatus && activeCfg.verificationStatus !== "verified") {
+      res.status(409).json({
+        error: `Active statutory tax schedule "${activeCfg.name}" has status "${activeCfg.verificationStatus}" and must be verified before approving payroll disbursement.`,
+        code: "STATUTORY_SCHEDULE_UNVERIFIED",
+      });
+      return;
+    }
     // Enforce Maker-Checker Governance: Preparer cannot authorize their own run
     if (
       run.createdByUserId === membership.userId &&
@@ -636,6 +683,14 @@ router.post("/payroll/approve", async (req: Request, res: Response) => {
   const target = runs.find((r) => r.period === period || r.id === period);
   if (!target) {
     res.status(404).json({ error: "Payroll run not found." });
+    return;
+  }
+  const activeCfgDb = await getActiveStatutoryConfig(membership.organizationId);
+  if (activeCfgDb.verificationStatus && activeCfgDb.verificationStatus !== "verified") {
+    res.status(409).json({
+      error: `Active statutory tax schedule "${activeCfgDb.name}" has status "${activeCfgDb.verificationStatus}" and must be verified before approving payroll disbursement.`,
+      code: "STATUTORY_SCHEDULE_UNVERIFIED",
+    });
     return;
   }
   const creatorUserId = target.createdByUserId;
@@ -864,65 +919,31 @@ router.get("/payroll/p9a/:employeeId", async (req: Request, res: Response) => {
   if (!membership) return;
 
   const employeeId = String(req.params.employeeId ?? "");
-  const isViewer = (payrollViewRoles as readonly string[]).includes(membership.role);
+  const isViewer = payrollViewRoles.includes(membership.role as any);
   if (!isViewer && membership.employeeId !== employeeId) {
     res.status(403).json({ error: "Access denied to another employee's KRA P9A card." });
     return;
   }
 
-  let empName = "Employee";
-  let empNumber = "REK";
-  let empKraPin = "A000000000K";
-  let baseSalary = 150000;
-  let allowances = 15000;
-
-  const demoEmp = DEMO_EMPLOYEES_LIST.find((e) => e.id === employeeId);
+  const emp = DEMO_EMPLOYEES_LIST.find((e) => e.id === employeeId);
   const comp = DEMO_COMPENSATION_BY_EMP[employeeId];
-  if (demoEmp) {
-    empName = `${demoEmp.firstName} ${demoEmp.lastName}`;
-    empNumber = demoEmp.employeeNumber;
-    if (comp) {
-      baseSalary = comp.baseSalary;
-      allowances = comp.allowances;
-      empKraPin = comp.kraPin;
-    }
-  } else if (!process.env.DATABASE_URL) {
+  if (!emp && !process.env.DATABASE_URL) {
     res.status(404).json({ error: "Employee not found." });
     return;
-  } else {
-    const [dbEmp] = await db
-      .select()
-      .from(employeesTable)
-      .where(
-        and(
-          eq(employeesTable.id, employeeId),
-          eq(employeesTable.organizationId, membership.organizationId),
-        ),
-      )
-      .limit(1);
-    if (!dbEmp) {
-      res.status(404).json({ error: "Employee not found." });
-      return;
-    }
-    empName = `${dbEmp.firstName} ${dbEmp.lastName}`;
-    empNumber = dbEmp.employeeNumber;
-    baseSalary = dbEmp.baseSalary;
-    allowances = dbEmp.allowances;
-    empKraPin = dbEmp.kraPin || empKraPin;
   }
 
   const cfg = await getActiveStatutoryConfig(membership.organizationId);
   const monthly = calculateKenyaStatutoryWithConfig(
-    baseSalary,
-    allowances,
+    comp?.baseSalary ?? 150000,
+    comp?.allowances ?? 15000,
     0,
     cfg,
   );
 
-  const months = demoYtdMonthNames().map((m) => ({
+  const months = ["January", "February", "March"].map((m) => ({
     month: m,
-    basicSalary: baseSalary,
-    allowances,
+    basicSalary: comp?.baseSalary ?? 150000,
+    allowances: comp?.allowances ?? 15000,
     grossPay: monthly.grossPay,
     nssfContribution: monthly.totalNssf,
     shifContribution: monthly.sha,
@@ -935,13 +956,13 @@ router.get("/payroll/p9a/:employeeId", async (req: Request, res: Response) => {
 
   res.json({
     formType: "KRA Form P9A (Employee Tax Deduction Card)",
-    taxYear: demoYearNumber(),
+    taxYear: 2026,
     employerName: "Rekker Limited",
     employerPin: "P051482910K",
     employeeId,
-    employeeName: empName,
-    employeeNumber: empNumber,
-    employeePinMasked: maskKraPin(empKraPin),
+    employeeName: emp ? `${emp.firstName} ${emp.lastName}` : "Employee",
+    employeeNumber: emp?.employeeNumber ?? "REK",
+    employeePinMasked: maskKraPin(comp?.kraPin ?? "A000000000K"),
     statutoryConfigName: cfg.name,
     months,
     totals: {
@@ -955,298 +976,13 @@ router.get("/payroll/p9a/:employeeId", async (req: Request, res: Response) => {
   });
 });
 
-// GET /api/payroll/employees/:employeeId/payslips - Retrieve payslip history for an employee
-router.get("/payroll/employees/:employeeId/payslips", async (req: Request, res: Response) => {
-  const membership = await ensureMembership(req, res);
-  if (!membership) return;
-
-  const targetEmployeeId = String(req.params.employeeId ?? "");
-  const isViewer = (payrollViewRoles as readonly string[]).includes(membership.role);
-  if (!isViewer && membership.employeeId !== targetEmployeeId) {
-    res.status(403).json({ error: "Access denied to another employee's payslips." });
-    return;
-  }
-
-  const cfg = await getActiveStatutoryConfig(membership.organizationId);
-
-  if (!process.env.DATABASE_URL) {
-    await ensureDemoRunsSeeded(membership.organizationId);
-    const orgRuns = DEMO_PAYROLL_RUNS.filter(
-      (r) => r.organizationId === membership.organizationId,
-    );
-    const payslips = orgRuns.flatMap((run) => {
-      const items = buildDemoItemsForRun(run.id, run.period, cfg);
-      return items.filter((item) => item.employeeId === targetEmployeeId);
-    });
-
-    res.json({
-      employeeId: targetEmployeeId,
-      payslips,
-      totalCount: payslips.length,
-    });
-    return;
-  }
-
-  const rawItems = await db
-    .select({
-      id: payrollItemsTable.id,
-      payrollRunId: payrollItemsTable.payrollRunId,
-      employeeId: payrollItemsTable.employeeId,
-      baseSalary: payrollItemsTable.baseSalary,
-      allowances: payrollItemsTable.allowances,
-      overtimePay: payrollItemsTable.overtimePay,
-      grossPay: payrollItemsTable.grossPay,
-      nssfTier1: payrollItemsTable.nssfTier1,
-      nssfTier2: payrollItemsTable.nssfTier2,
-      totalNssf: payrollItemsTable.totalNssf,
-      sha: payrollItemsTable.sha,
-      housingLevy: payrollItemsTable.housingLevy,
-      taxablePay: payrollItemsTable.taxablePay,
-      netPaye: payrollItemsTable.netPaye,
-      totalDeductions: payrollItemsTable.totalDeductions,
-      netPay: payrollItemsTable.netPay,
-      period: payrollRunsTable.period,
-      runStatus: payrollRunsTable.status,
-    })
-    .from(payrollItemsTable)
-    .innerJoin(
-      payrollRunsTable,
-      eq(payrollItemsTable.payrollRunId, payrollRunsTable.id),
-    )
-    .where(
-      and(
-        eq(payrollRunsTable.organizationId, membership.organizationId),
-        eq(payrollItemsTable.employeeId, targetEmployeeId),
-      ),
-    )
-    .orderBy(desc(payrollRunsTable.period));
-
-  const [emp] = await db
-    .select()
-    .from(employeesTable)
-    .where(
-      and(
-        eq(employeesTable.id, targetEmployeeId),
-        eq(employeesTable.organizationId, membership.organizationId),
-      ),
-    )
-    .limit(1);
-
-  const payslips = rawItems.map((item) => ({
-    ...item,
-    employeeNumber: emp?.employeeNumber ?? "REK",
-    employeeName: emp ? `${emp.firstName} ${emp.lastName}` : "Employee",
-    kraPinMasked: maskKraPin(emp?.kraPin),
-  }));
-
-  res.json({
-    employeeId: targetEmployeeId,
-    payslips,
-    totalCount: payslips.length,
-  });
-});
-
-// GET /api/payroll/my-payslips - Self-service convenience endpoint strictly bound to caller's employee profile
-router.get("/payroll/my-payslips", async (req: Request, res: Response) => {
-  const membership = await ensureMembership(req, res);
-  if (!membership) return;
-
-  if (!membership.employeeId) {
-    res.status(403).json({ error: "Your account is not linked to an employee record." });
-    return;
-  }
-
-  const targetEmployeeId = membership.employeeId;
-  const cfg = await getActiveStatutoryConfig(membership.organizationId);
-
-  if (!process.env.DATABASE_URL) {
-    await ensureDemoRunsSeeded(membership.organizationId);
-    const orgRuns = DEMO_PAYROLL_RUNS.filter(
-      (r) => r.organizationId === membership.organizationId,
-    );
-    const payslips = orgRuns.flatMap((run) => {
-      const items = buildDemoItemsForRun(run.id, run.period, cfg);
-      return items.filter((item) => item.employeeId === targetEmployeeId);
-    });
-
-    res.json({
-      employeeId: targetEmployeeId,
-      payslips,
-      totalCount: payslips.length,
-    });
-    return;
-  }
-
-  const rawItems = await db
-    .select({
-      id: payrollItemsTable.id,
-      payrollRunId: payrollItemsTable.payrollRunId,
-      employeeId: payrollItemsTable.employeeId,
-      baseSalary: payrollItemsTable.baseSalary,
-      allowances: payrollItemsTable.allowances,
-      overtimePay: payrollItemsTable.overtimePay,
-      grossPay: payrollItemsTable.grossPay,
-      nssfTier1: payrollItemsTable.nssfTier1,
-      nssfTier2: payrollItemsTable.nssfTier2,
-      totalNssf: payrollItemsTable.totalNssf,
-      sha: payrollItemsTable.sha,
-      housingLevy: payrollItemsTable.housingLevy,
-      taxablePay: payrollItemsTable.taxablePay,
-      netPaye: payrollItemsTable.netPaye,
-      totalDeductions: payrollItemsTable.totalDeductions,
-      netPay: payrollItemsTable.netPay,
-      period: payrollRunsTable.period,
-      runStatus: payrollRunsTable.status,
-    })
-    .from(payrollItemsTable)
-    .innerJoin(
-      payrollRunsTable,
-      eq(payrollItemsTable.payrollRunId, payrollRunsTable.id),
-    )
-    .where(
-      and(
-        eq(payrollRunsTable.organizationId, membership.organizationId),
-        eq(payrollItemsTable.employeeId, targetEmployeeId),
-      ),
-    )
-    .orderBy(desc(payrollRunsTable.period));
-
-  const [emp] = await db
-    .select()
-    .from(employeesTable)
-    .where(
-      and(
-        eq(employeesTable.id, targetEmployeeId),
-        eq(employeesTable.organizationId, membership.organizationId),
-      ),
-    )
-    .limit(1);
-
-  const payslips = rawItems.map((item) => ({
-    ...item,
-    employeeNumber: emp?.employeeNumber ?? "REK",
-    employeeName: emp ? `${emp.firstName} ${emp.lastName}` : "Employee",
-    kraPinMasked: maskKraPin(emp?.kraPin),
-  }));
-
-  res.json({
-    employeeId: targetEmployeeId,
-    payslips,
-    totalCount: payslips.length,
-  });
-});
-
-// GET /api/payroll/payslips/:itemId - View specific payslip item with IDOR guard
-router.get("/payroll/payslips/:itemId", async (req: Request, res: Response) => {
-  const membership = await ensureMembership(req, res);
-  if (!membership) return;
-
-  const itemId = String(req.params.itemId ?? "");
-  const isViewer = (payrollViewRoles as readonly string[]).includes(membership.role);
-  const cfg = await getActiveStatutoryConfig(membership.organizationId);
-
-  if (!process.env.DATABASE_URL) {
-    await ensureDemoRunsSeeded(membership.organizationId);
-    const orgRuns = DEMO_PAYROLL_RUNS.filter(
-      (r) => r.organizationId === membership.organizationId,
-    );
-    let matchedItem: ReturnType<typeof buildDemoItemsForRun>[number] | undefined;
-    for (const run of orgRuns) {
-      const items = buildDemoItemsForRun(run.id, run.period, cfg);
-      const found = items.find((i) => i.id === itemId);
-      if (found) {
-        matchedItem = found;
-        break;
-      }
-    }
-
-    if (!matchedItem) {
-      res.status(404).json({ error: "Payslip item not found." });
-      return;
-    }
-
-    if (!isViewer && membership.employeeId !== matchedItem.employeeId) {
-      res.status(403).json({ error: "Access denied to another employee's payslip." });
-      return;
-    }
-
-    res.json({ payslip: matchedItem });
-    return;
-  }
-
-  const [rawItem] = await db
-    .select({
-      id: payrollItemsTable.id,
-      payrollRunId: payrollItemsTable.payrollRunId,
-      employeeId: payrollItemsTable.employeeId,
-      baseSalary: payrollItemsTable.baseSalary,
-      allowances: payrollItemsTable.allowances,
-      overtimePay: payrollItemsTable.overtimePay,
-      grossPay: payrollItemsTable.grossPay,
-      nssfTier1: payrollItemsTable.nssfTier1,
-      nssfTier2: payrollItemsTable.nssfTier2,
-      totalNssf: payrollItemsTable.totalNssf,
-      sha: payrollItemsTable.sha,
-      housingLevy: payrollItemsTable.housingLevy,
-      taxablePay: payrollItemsTable.taxablePay,
-      netPaye: payrollItemsTable.netPaye,
-      totalDeductions: payrollItemsTable.totalDeductions,
-      netPay: payrollItemsTable.netPay,
-      period: payrollRunsTable.period,
-      runStatus: payrollRunsTable.status,
-    })
-    .from(payrollItemsTable)
-    .innerJoin(
-      payrollRunsTable,
-      eq(payrollItemsTable.payrollRunId, payrollRunsTable.id),
-    )
-    .where(
-      and(
-        eq(payrollRunsTable.organizationId, membership.organizationId),
-        eq(payrollItemsTable.id, itemId),
-      ),
-    )
-    .limit(1);
-
-  if (!rawItem) {
-    res.status(404).json({ error: "Payslip item not found." });
-    return;
-  }
-
-  if (!isViewer && membership.employeeId !== rawItem.employeeId) {
-    res.status(403).json({ error: "Access denied to another employee's payslip." });
-    return;
-  }
-
-  const [emp] = await db
-    .select()
-    .from(employeesTable)
-    .where(
-      and(
-        eq(employeesTable.id, rawItem.employeeId),
-        eq(employeesTable.organizationId, membership.organizationId),
-      ),
-    )
-    .limit(1);
-
-  res.json({
-    payslip: {
-      ...rawItem,
-      employeeNumber: emp?.employeeNumber ?? "REK",
-      employeeName: emp ? `${emp.firstName} ${emp.lastName}` : "Employee",
-      kraPinMasked: maskKraPin(emp?.kraPin),
-    },
-  });
-});
-
 // GET /api/payroll/anomalies - Fixed route path (was wrongly /api/payroll/anomalies!)
 router.get("/payroll/anomalies", async (req: Request, res: Response) => {
   const membership = await requireRoles(req, res, payrollViewRoles);
   if (!membership) return;
 
   const cfg = await getActiveStatutoryConfig(membership.organizationId);
-  const currentPeriod = demoMonthLabel(0);
-  const items = buildDemoItemsForRun("audit_check", currentPeriod, cfg);
+  const items = buildDemoItemsForRun("audit_check", "March 2026", cfg);
   const nssfMaxPossible =
     Math.round(cfg.nssf.tier1UpperLimitKes * cfg.nssf.rate) +
     Math.round(
@@ -1254,13 +990,7 @@ router.get("/payroll/anomalies", async (req: Request, res: Response) => {
         cfg.nssf.rate,
     );
 
-  const anomalies: Array<{
-    type: string;
-    severity: "low" | "medium" | "high";
-    employee?: string;
-    description: string;
-    status: "passed" | "flagged";
-  }> = [];
+  const anomalies: any[] = [];
   for (const item of items) {
     if (item.totalNssf > nssfMaxPossible) {
       anomalies.push({
@@ -1274,7 +1004,7 @@ router.get("/payroll/anomalies", async (req: Request, res: Response) => {
   }
 
   res.json({
-    auditedRun: currentPeriod,
+    auditedRun: "March 2026",
     statutorySchedule: cfg.name,
     nssfMaxEmployeeCapKes: nssfMaxPossible,
     anomalies: anomalies.length
@@ -1289,13 +1019,13 @@ router.get("/payroll/anomalies", async (req: Request, res: Response) => {
           {
             type: "HOUSING_LEVY_CHECK",
             severity: "low",
-            description: `Affordable Housing Levy (${(cfg.housingLevy.employeeRate * 100).toFixed(1)}% employee + ${(cfg.housingLevy.employerRate * 100).toFixed(1)}% employer${cfg.housingLevy.deductibleFromTaxablePay ? ", tax-allowable" : ""}) verified across all active employees.`,
+            description: `Affordable Housing Levy (${(cfg.housingLevy.employeeRate * 100).toFixed(1)}% employee + ${(cfg.housingLevy.employerRate * 100).toFixed(1)}% employer) verified across all active employees.`,
             status: "passed",
           },
           {
             type: "SHIF_MINIMUM_CHECK",
             severity: "low",
-            description: `All SHIF deductions (${(cfg.shif.rate * 100).toFixed(2)}%, min KES ${cfg.shif.minimumKes}${cfg.shif.deductibleFromTaxablePay ? ", pre-PAYE deductible" : ""}) verified within compliance thresholds.`,
+            description: `All SHIF deductions (${(cfg.shif.rate * 100).toFixed(2)}%, min KES ${cfg.shif.minimumKes}) verified within compliance thresholds.`,
             status: "passed",
           },
         ],
@@ -1309,7 +1039,6 @@ router.get("/payroll/runs/:runId/journal", async (req: Request, res: Response) =
 
   const runId = String(req.params.runId ?? "run_2026_03");
   const cfg = await getActiveStatutoryConfig(membership.organizationId);
-  let resolvedPeriod = demoMonthLabel(0);
 
   const costCentreMap: Record<string, string> = {
     "Formulation & Filling": "CC-MFG-01",
@@ -1333,14 +1062,7 @@ router.get("/payroll/runs/:runId/journal", async (req: Request, res: Response) =
   }> = [];
 
   if (!process.env.DATABASE_URL) {
-    await ensureDemoRunsSeeded(membership.organizationId);
-    const matchingRun = DEMO_PAYROLL_RUNS.find(
-      (r) =>
-        r.organizationId === membership.organizationId &&
-        (r.id === runId || r.period === runId),
-    );
-    if (matchingRun) resolvedPeriod = matchingRun.period;
-    const demoItems = buildDemoItemsForRun(runId, resolvedPeriod, cfg);
+    const demoItems = buildDemoItemsForRun(runId, "March 2026", cfg);
     itemsToUse = demoItems.map((r) => ({
       grossPay: r.grossPay,
       employerNssf: r.employerNssf,
@@ -1369,7 +1091,7 @@ router.get("/payroll/runs/:runId/journal", async (req: Request, res: Response) =
         res.status(404).json({ error: "Payroll run not found." });
         return;
       }
-      const demoItems = buildDemoItemsForRun(runId, resolvedPeriod, cfg);
+      const demoItems = buildDemoItemsForRun(runId, "March 2026", cfg);
       itemsToUse = demoItems.map((r) => ({
         grossPay: r.grossPay,
         employerNssf: r.employerNssf,
@@ -1382,7 +1104,6 @@ router.get("/payroll/runs/:runId/journal", async (req: Request, res: Response) =
         departmentName: (r as { departmentName?: string }).departmentName ?? "Formulation & Filling",
       }));
     } else {
-      resolvedPeriod = dbRun.period;
       const dbItems = await db
         .select({
           item: payrollItemsTable,
@@ -1420,6 +1141,8 @@ router.get("/payroll/runs/:runId/journal", async (req: Request, res: Response) =
   let totalEmployeeAhl = 0;
   let totalEmployerAhl = 0;
 
+  let totalEmployerNita = 0;
+
   for (const row of itemsToUse) {
     const deptName = row.departmentName;
     const cc = costCentreMap[deptName] ?? "CC-GEN-01";
@@ -1436,6 +1159,7 @@ router.get("/payroll/runs/:runId/journal", async (req: Request, res: Response) =
     totalShif += row.sha;
     totalEmployeeAhl += row.housingLevy;
     totalEmployerAhl += row.employerHousingLevy;
+    totalEmployerNita += row.grossPay > 0 ? (cfg.nita?.employerMonthlyKes ?? 50) : 0;
   }
 
   const lines: Array<{
@@ -1470,12 +1194,25 @@ router.get("/payroll/runs/:runId/journal", async (req: Request, res: Response) =
     });
   }
 
+  if (totalEmployerNita > 0) {
+    lines.push({
+      accountCode: "6130",
+      accountName: "Employer NITA Industrial Training Levy Expense",
+      costCentre: "CC-GEN-01",
+      debitKes: totalEmployerNita,
+      creditKes: 0,
+    });
+  }
+
   lines.push(
     { accountCode: "2100", accountName: "Net Salaries Payable (M-Pesa / Bank Clearing)", costCentre: "BALANCE_SHEET", debitKes: 0, creditKes: totalNetPay },
     { accountCode: "2210", accountName: "KRA PAYE Tax Payable", costCentre: "BALANCE_SHEET", debitKes: 0, creditKes: totalPaye },
     { accountCode: "2220", accountName: "NSSF Statutory Payable (Employee + Employer)", costCentre: "BALANCE_SHEET", debitKes: 0, creditKes: totalEmployeeNssf + totalEmployerNssf },
     { accountCode: "2230", accountName: "SHA / SHIF Contribution Payable", costCentre: "BALANCE_SHEET", debitKes: 0, creditKes: totalShif },
     { accountCode: "2240", accountName: "Affordable Housing Levy Payable (Employee + Employer)", costCentre: "BALANCE_SHEET", debitKes: 0, creditKes: totalEmployeeAhl + totalEmployerAhl },
+    ...(totalEmployerNita > 0
+      ? [{ accountCode: "2250", accountName: "NITA Training Levy Payable", costCentre: "BALANCE_SHEET", debitKes: 0, creditKes: totalEmployerNita }]
+      : []),
   );
 
   const totalDebits = lines.reduce((s, l) => s + l.debitKes, 0);
@@ -1483,13 +1220,387 @@ router.get("/payroll/runs/:runId/journal", async (req: Request, res: Response) =
 
   res.json({
     runId,
-    period: resolvedPeriod,
     configName: cfg.name,
     balanced: totalDebits === totalCredits,
     totalDebitsKes: totalDebits,
     totalCreditsKes: totalCredits,
     lines,
   });
+});
+
+// GET /api/payroll/runs/:runId/integrity-check — Pre-run fraud & statutory validation
+router.get("/payroll/runs/:runId/integrity-check", async (req: Request, res: Response) => {
+  const membership = await requireRoles(req, res, payrollViewRoles);
+  if (!membership) return;
+
+  const runId = String(req.params.runId ?? "run_2026_03");
+  const cfg = await getActiveStatutoryConfig(membership.organizationId);
+  const issues: Array<{
+    code: string;
+    severity: "high" | "medium" | "low";
+    message: string;
+    affectedEmployeeIds: string[];
+  }> = [];
+
+  if (cfg.verificationStatus !== "verified") {
+    issues.push({
+      code: "UNVERIFIED_STATUTORY_SCHEDULE",
+      severity: "high",
+      message: `Active statutory schedule "${cfg.name}" is in "${cfg.verificationStatus ?? "draft"}" state and requires independent verification.`,
+      affectedEmployeeIds: [],
+    });
+  }
+
+  let itemsChecked = 0;
+  if (!process.env.DATABASE_URL) {
+    const items = buildDemoItemsForRun(runId, "March 2026", cfg);
+    itemsChecked = items.length;
+
+    const pinIndex = new Map<string, string[]>();
+    for (const item of items) {
+      const emp = DEMO_EMPLOYEES_LIST.find((e) => e.id === item.employeeId);
+      const comp = DEMO_COMPENSATION_BY_EMP[item.employeeId];
+      if (emp?.status === "former") {
+        issues.push({
+          code: "TERMINATED_EMPLOYEE_IN_RUN",
+          severity: "high",
+          message: `Former employee ${item.employeeName} (${item.employeeNumber}) is included in run ${runId}.`,
+          affectedEmployeeIds: [item.employeeId],
+        });
+      }
+      if (item.netPay < 0 || item.netPay > item.grossPay) {
+        issues.push({
+          code: "INVALID_NET_PAY",
+          severity: "high",
+          message: `Invalid net pay calculation for ${item.employeeName}: KES ${item.netPay}.`,
+          affectedEmployeeIds: [item.employeeId],
+        });
+      }
+      if (comp?.kraPin) {
+        const idx = computeBlindIndex(comp.kraPin, "kra_pin");
+        if (idx) {
+          const list = pinIndex.get(idx) ?? [];
+          list.push(item.employeeId);
+          pinIndex.set(idx, list);
+        }
+      }
+    }
+    for (const [, dupEmpIds] of pinIndex) {
+      if (dupEmpIds.length > 1) {
+        issues.push({
+          code: "DUPLICATE_KRA_PIN",
+          severity: "high",
+          message: `Duplicate KRA PIN blind index detected across ${dupEmpIds.length} active employees.`,
+          affectedEmployeeIds: dupEmpIds,
+        });
+      }
+    }
+  } else {
+    const [dbRun] = await db
+      .select()
+      .from(payrollRunsTable)
+      .where(
+        and(
+          eq(payrollRunsTable.organizationId, membership.organizationId),
+          or(eq(payrollRunsTable.id, runId), eq(payrollRunsTable.period, runId)),
+        ),
+      )
+      .limit(1);
+
+    if (!dbRun) {
+      res.status(404).json({ error: "Payroll run not found." });
+      return;
+    }
+
+    const dbItems = await db
+      .select({ item: payrollItemsTable, emp: employeesTable })
+      .from(payrollItemsTable)
+      .innerJoin(employeesTable, eq(payrollItemsTable.employeeId, employeesTable.id))
+      .where(eq(payrollItemsTable.payrollRunId, dbRun.id));
+    itemsChecked = dbItems.length;
+
+    const pinIndex = new Map<string, string[]>();
+    const natIdIndex = new Map<string, string[]>();
+
+    for (const { item, emp } of dbItems) {
+      if (emp.status === "former") {
+        issues.push({
+          code: "TERMINATED_EMPLOYEE_IN_RUN",
+          severity: "high",
+          message: `Former employee ${emp.firstName} ${emp.lastName} is present in payroll run ${dbRun.period}.`,
+          affectedEmployeeIds: [emp.id],
+        });
+      }
+      if (item.netPay < 0 || item.netPay > item.grossPay) {
+        issues.push({
+          code: "INVALID_NET_PAY",
+          severity: "high",
+          message: `Invalid net pay for ${emp.firstName} ${emp.lastName}.`,
+          affectedEmployeeIds: [emp.id],
+        });
+      }
+      if (emp.kraPin) {
+        const idx = computeBlindIndex(emp.kraPin, "kra_pin");
+        if (idx) {
+          const list = pinIndex.get(idx) ?? [];
+          list.push(emp.id);
+          pinIndex.set(idx, list);
+        }
+      }
+      if (emp.nationalId) {
+        const idx = computeBlindIndex(emp.nationalId, "national_id");
+        if (idx) {
+          const list = natIdIndex.get(idx) ?? [];
+          list.push(emp.id);
+          natIdIndex.set(idx, list);
+        }
+      }
+    }
+
+    for (const [, dupIds] of pinIndex) {
+      if (dupIds.length > 1) {
+        issues.push({
+          code: "DUPLICATE_KRA_PIN",
+          severity: "high",
+          message: `Duplicate KRA PIN blind index matched across ${dupIds.length} employees.`,
+          affectedEmployeeIds: dupIds,
+        });
+      }
+    }
+    for (const [, dupIds] of natIdIndex) {
+      if (dupIds.length > 1) {
+        issues.push({
+          code: "DUPLICATE_NATIONAL_ID",
+          severity: "high",
+          message: `Duplicate National ID blind index matched across ${dupIds.length} employees.`,
+          affectedEmployeeIds: dupIds,
+        });
+      }
+    }
+  }
+
+  res.json({
+    runId,
+    statutorySchedule: cfg.name,
+    verificationStatus: cfg.verificationStatus ?? "verified",
+    itemsChecked,
+    passed: issues.length === 0,
+    issueCount: issues.length,
+    issues,
+  });
+});
+
+// GET /api/payroll/runs/:runId/returns/:type — Statutory Return CSV Exports (Unverified Portal Drafts)
+router.get("/payroll/runs/:runId/returns/:type", async (req: Request, res: Response) => {
+  const membership = await requirePermission(
+    req,
+    res,
+    PERMISSIONS.PAYROLL_EXPORT_RETURNS,
+  );
+  if (!membership) return;
+
+  const runId = String(req.params.runId ?? "run_2026_03");
+  const returnType = String(req.params.type ?? "").toLowerCase();
+  const validTypes = new Set([
+    "paye",
+    "nssf",
+    "sha",
+    "housing_levy",
+    "nita",
+    "p9_summary",
+  ]);
+  if (!validTypes.has(returnType)) {
+    res.status(400).json({
+      error: "Return type must be one of: paye, nssf, sha, housing_levy, nita, p9_summary.",
+    });
+    return;
+  }
+
+  interface ReturnExportRow {
+    id: string;
+    payrollRunId: string;
+    employeeId: string;
+    employeeNumber: string;
+    employeeName: string;
+    departmentName: string;
+    kraPinMasked: string | null;
+    period: string;
+    baseSalary: number;
+    allowances: number;
+    overtimePay: number;
+    grossPay: number;
+    nssfTier1: number;
+    nssfTier2: number;
+    totalNssf: number;
+    employerNssf: number;
+    sha: number;
+    housingLevy: number;
+    employerHousingLevy: number;
+    employerNita: number;
+    taxablePay: number;
+    personalRelief: number;
+    payeBeforeRelief: number;
+    netPaye: number;
+    helbDeduction: number;
+    totalDeductions: number;
+    netPay: number;
+  }
+
+  const cfg = await getActiveStatutoryConfig(membership.organizationId);
+  let items: ReturnExportRow[] = buildDemoItemsForRun(
+    runId,
+    runId === "run_2026_02" ? "February 2026" : "March 2026",
+    cfg,
+  );
+
+  if (process.env.DATABASE_URL) {
+    const [dbRun] = await db
+      .select()
+      .from(payrollRunsTable)
+      .where(
+        and(
+          eq(payrollRunsTable.organizationId, membership.organizationId),
+          or(eq(payrollRunsTable.id, runId), eq(payrollRunsTable.period, runId)),
+        ),
+      )
+      .limit(1);
+
+    if (!dbRun) {
+      if (process.env.NODE_ENV === "production" || !isDemoAuthPermitted()) {
+        res.status(404).json({ error: "Payroll run not found." });
+        return;
+      }
+    } else {
+      const dbItems = await db
+        .select({ item: payrollItemsTable, emp: employeesTable })
+        .from(payrollItemsTable)
+        .innerJoin(employeesTable, eq(payrollItemsTable.employeeId, employeesTable.id))
+        .where(eq(payrollItemsTable.payrollRunId, dbRun.id));
+
+      items = dbItems.map(({ item, emp }) => ({
+        id: item.id,
+        payrollRunId: dbRun.id,
+        employeeId: emp.id,
+        employeeNumber: emp.employeeNumber,
+        employeeName: `${emp.firstName} ${emp.lastName}`,
+        departmentName: "Rekker Operations",
+        kraPinMasked: maskKraPin(emp.kraPin),
+        period: dbRun.period,
+        baseSalary: item.baseSalary,
+        allowances: item.allowances,
+        overtimePay: item.overtimePay,
+        grossPay: item.grossPay,
+        nssfTier1: item.nssfTier1,
+        nssfTier2: item.nssfTier2,
+        totalNssf: item.totalNssf,
+        employerNssf: item.nssfTier1 + item.nssfTier2,
+        sha: item.sha,
+        housingLevy: item.housingLevy,
+        employerHousingLevy: item.housingLevy,
+        employerNita: item.grossPay > 0 ? (cfg.nita?.employerMonthlyKes ?? 50) : 0,
+        taxablePay: item.taxablePay,
+        personalRelief: cfg.paye.personalReliefKes,
+        payeBeforeRelief: item.netPaye + cfg.paye.personalReliefKes,
+        netPaye: item.netPaye,
+        helbDeduction: 0,
+        totalDeductions: item.totalDeductions,
+        netPay: item.netPay,
+      }));
+    }
+  }
+
+  let headers: string[] = [];
+  let rows: Record<string, unknown>[] = [];
+
+  if (returnType === "paye") {
+    headers = ["employeeNumber", "employeeName", "kraPinMasked", "grossPayKes", "taxablePayKes", "personalReliefKes", "netPayeKes"];
+    rows = items.map((i) => ({
+      employeeNumber: i.employeeNumber,
+      employeeName: i.employeeName,
+      kraPinMasked: i.kraPinMasked,
+      grossPayKes: i.grossPay,
+      taxablePayKes: i.taxablePay,
+      personalReliefKes: i.personalRelief,
+      netPayeKes: i.netPaye,
+    }));
+  } else if (returnType === "nssf") {
+    headers = ["employeeNumber", "employeeName", "grossPayKes", "tier1EmployeeKes", "tier2EmployeeKes", "totalEmployeeNssfKes", "employerMatchNssfKes", "totalNssfRemittanceKes"];
+    rows = items.map((i) => ({
+      employeeNumber: i.employeeNumber,
+      employeeName: i.employeeName,
+      grossPayKes: i.grossPay,
+      tier1EmployeeKes: i.nssfTier1,
+      tier2EmployeeKes: i.nssfTier2,
+      totalEmployeeNssfKes: i.totalNssf,
+      employerMatchNssfKes: i.employerNssf,
+      totalNssfRemittanceKes: i.totalNssf + i.employerNssf,
+    }));
+  } else if (returnType === "sha") {
+    headers = ["employeeNumber", "employeeName", "kraPinMasked", "grossPayKes", "shifRatePct", "shifContributionKes"];
+    rows = items.map((i) => ({
+      employeeNumber: i.employeeNumber,
+      employeeName: i.employeeName,
+      kraPinMasked: i.kraPinMasked,
+      grossPayKes: i.grossPay,
+      shifRatePct: (cfg.shif.rate * 100).toFixed(2),
+      shifContributionKes: i.sha,
+    }));
+  } else if (returnType === "housing_levy") {
+    headers = ["employeeNumber", "employeeName", "kraPinMasked", "grossPayKes", "employeeAhlKes", "employerAhlKes", "totalAhlRemittanceKes"];
+    rows = items.map((i) => ({
+      employeeNumber: i.employeeNumber,
+      employeeName: i.employeeName,
+      kraPinMasked: i.kraPinMasked,
+      grossPayKes: i.grossPay,
+      employeeAhlKes: i.housingLevy,
+      employerAhlKes: i.employerHousingLevy,
+      totalAhlRemittanceKes: i.housingLevy + i.employerHousingLevy,
+    }));
+  } else if (returnType === "nita") {
+    headers = ["employeeNumber", "employeeName", "period", "employerNitaLevyKes"];
+    rows = items.map((i) => ({
+      employeeNumber: i.employeeNumber,
+      employeeName: i.employeeName,
+      period: i.period,
+      employerNitaLevyKes: i.employerNita,
+    }));
+  } else {
+    headers = ["employeeNumber", "employeeName", "kraPinMasked", "grossPayKes", "totalNssfKes", "shaKes", "housingLevyKes", "netPayeKes", "netPayKes"];
+    rows = items.map((i) => ({
+      employeeNumber: i.employeeNumber,
+      employeeName: i.employeeName,
+      kraPinMasked: i.kraPinMasked,
+      grossPayKes: i.grossPay,
+      totalNssfKes: i.totalNssf,
+      shaKes: i.sha,
+      housingLevyKes: i.housingLevy,
+      netPayeKes: i.netPaye,
+      netPayKes: i.netPay,
+    }));
+  }
+
+  await recordAuditEvent({
+    organizationId: membership.organizationId,
+    actorUserId: membership.userId,
+    actor: membership.role,
+    action: "PAYROLL_RETURN_EXPORTED",
+    targetType: "payroll_return",
+    targetId: `${runId}:${returnType}`,
+    summary: `Exported ${returnType.toUpperCase()} statutory return CSV for ${runId} (${rows.length} rows). Marked unverified portal format pending iTax/NSSF/SHA template check.`,
+    critical: true,
+    isDemo: !process.env.DATABASE_URL,
+  });
+
+  const warningBanner =
+    "# UNVERIFIED PORTAL FORMAT - VERIFY HEADERS AGAINST KRA iTax / NSSF / SHA / NITA BEFORE PORTAL UPLOAD\r\n";
+  const csvBody = serializeSafeCsv(headers, rows);
+
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader(
+    "Content-Disposition",
+    `attachment; filename="rekker-${returnType}-${runId}.csv"`,
+  );
+  res.send(warningBanner + csvBody);
 });
 
 export default router;

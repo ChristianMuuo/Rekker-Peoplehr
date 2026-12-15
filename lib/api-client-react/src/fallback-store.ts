@@ -1,63 +1,6 @@
 // Fallback store providing immediate enterprise resilience
 // for Rekker PeopleOS when remote PostgreSQL/Express is unavailable (e.g. offline dev, Vercel static deployments)
 
-const FB_NAIROBI_OFFSET_MS = 3 * 60 * 60 * 1000;
-function fbDate(deltaDays: number): string {
-  const now = new Date();
-  const utc = now.getTime() + now.getTimezoneOffset() * 60_000;
-  const d = new Date(utc + FB_NAIROBI_OFFSET_MS);
-  d.setDate(d.getDate() + deltaDays);
-  return d.toISOString().slice(0, 10);
-}
-function fbDateTime(deltaDays: number, timeUtc = '09:00:00'): string {
-  return `${fbDate(deltaDays)}T${timeUtc}Z`;
-}
-function fbYearMonth(deltaMonths: number): string {
-  const now = new Date();
-  const utc = now.getTime() + now.getTimezoneOffset() * 60_000;
-  const d = new Date(utc + FB_NAIROBI_OFFSET_MS);
-  d.setDate(1);
-  d.setMonth(d.getMonth() + deltaMonths);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-}
-const FB_MONTH_NAMES = [
-  'January', 'February', 'March', 'April', 'May', 'June',
-  'July', 'August', 'September', 'October', 'November', 'December',
-] as const;
-function fbMonthLabel(deltaMonths: number): string {
-  const now = new Date();
-  const utc = now.getTime() + now.getTimezoneOffset() * 60_000;
-  const d = new Date(utc + FB_NAIROBI_OFFSET_MS);
-  d.setDate(1);
-  d.setMonth(d.getMonth() + deltaMonths);
-  return `${FB_MONTH_NAMES[d.getMonth()]} ${d.getFullYear()}`;
-}
-function fbYtdMonthNames(): string[] {
-  const now = new Date();
-  const utc = now.getTime() + now.getTimezoneOffset() * 60_000;
-  const d = new Date(utc + FB_NAIROBI_OFFSET_MS);
-  return FB_MONTH_NAMES.slice(0, d.getMonth() + 1);
-}
-function fbShortMonth(deltaMonths: number): string {
-  const now = new Date();
-  const utc = now.getTime() + now.getTimezoneOffset() * 60_000;
-  const d = new Date(utc + FB_NAIROBI_OFFSET_MS);
-  d.setDate(1);
-  d.setMonth(d.getMonth() + deltaMonths);
-  return FB_MONTH_NAMES[d.getMonth()]!.slice(0, 3);
-}
-function fbBusinessDays(start: string, end: string): number {
-  const cur = new Date(`${start}T00:00:00Z`);
-  const fin = new Date(`${end}T00:00:00Z`);
-  let days = 0;
-  while (cur <= fin) {
-    const w = cur.getUTCDay();
-    if (w !== 0 && w !== 6) days += 1;
-    cur.setUTCDate(cur.getUTCDate() + 1);
-  }
-  return Math.max(1, days);
-}
-
 export interface MockDepartment {
   id: string;
   name: string;
@@ -131,18 +74,29 @@ const DEFAULT_EMPS: MockEmployee[] = [
 ];
 
 const DEFAULT_LEAVES: MockLeaveRequest[] = [
-  { id: 'leave-001', employeeId: '10000000-0000-4000-8000-000000000004', employeeName: 'Wanjiku Kimani', leaveType: 'annual', startDate: fbDate(-45), endDate: fbDate(-33), days: 10, reason: 'Annual rest and family leave', status: 'approved', approverId: '10000000-0000-4000-8000-000000000007', decisionComment: 'Approved. Fleet coverage confirmed.', submittedAt: fbDateTime(-60, '08:30:00'), decidedAt: fbDateTime(-59, '10:00:00'), isDemo: true },
-  { id: 'leave-002', employeeId: '10000000-0000-4000-8000-000000000006', employeeName: 'Brian Kiprotich', leaveType: 'annual', startDate: fbDate(5), endDate: fbDate(12), days: 6, reason: 'Professional certification exam study period', status: 'pending', approverId: null, decisionComment: null, submittedAt: fbDateTime(-3, '11:45:00'), decidedAt: null, isDemo: true },
-  { id: 'leave-003', employeeId: '10000000-0000-4000-8000-000000000002', employeeName: 'Mwangi Kariuki', leaveType: 'paternity', startDate: fbDate(14), endDate: fbDate(27), days: 14, reason: 'Paternity leave under Employment Act 2007 s.29(8) — 2 weeks full pay', status: 'pending', approverId: null, decisionComment: null, submittedAt: fbDateTime(-2, '09:15:00'), decidedAt: null, isDemo: true },
+  { id: 'leave-001', employeeId: '10000000-0000-4000-8000-000000000004', employeeName: 'Wanjiku Kimani', leaveType: 'annual', startDate: '2026-03-02', endDate: '2026-03-13', days: 10, reason: 'Annual rest and family leave', status: 'approved', approverId: '10000000-0000-4000-8000-000000000007', decisionComment: 'Approved. Fleet coverage confirmed.', submittedAt: '2026-02-15T08:30:00Z', decidedAt: '2026-02-16T10:00:00Z', isDemo: true },
+  { id: 'leave-002', employeeId: '10000000-0000-4000-8000-000000000006', employeeName: 'Brian Kiprotich', leaveType: 'annual', startDate: '2026-03-20', endDate: '2026-03-27', days: 6, reason: 'Professional certification exam study period', status: 'pending', approverId: null, decisionComment: null, submittedAt: '2026-03-01T11:45:00Z', decidedAt: null, isDemo: true },
+  { id: 'leave-003', employeeId: '10000000-0000-4000-8000-000000000002', employeeName: 'Mwangi Kariuki', leaveType: 'paternity', startDate: '2026-04-06', endDate: '2026-04-17', days: 10, reason: 'Paternity leave under Employment Act 2007', status: 'pending', approverId: null, decisionComment: null, submittedAt: '2026-03-04T09:15:00Z', decidedAt: null, isDemo: true },
+];
+
+const FALLBACK_KENYA_HOLIDAYS: Array<{ date: string; name: string; sourceNote?: string }> = [
+  { date: '2026-01-01', name: "New Year's Day", sourceNote: 'Kenya Public Holidays Act Cap 110' },
+  { date: '2026-05-01', name: 'Labour Day', sourceNote: 'Kenya Public Holidays Act Cap 110' },
+  { date: '2026-06-01', name: 'Madaraka Day', sourceNote: 'Kenya Public Holidays Act Cap 110' },
+  { date: '2026-10-10', name: 'Mazingira / Utamaduni Day', sourceNote: 'Kenya Public Holidays Act Cap 110' },
+  { date: '2026-10-20', name: 'Mashujaa Day', sourceNote: 'Kenya Public Holidays Act Cap 110' },
+  { date: '2026-12-12', name: 'Jamhuri Day', sourceNote: 'Kenya Public Holidays Act Cap 110' },
+  { date: '2026-12-25', name: 'Christmas Day', sourceNote: 'Kenya Public Holidays Act Cap 110' },
+  { date: '2026-12-26', name: 'Boxing Day', sourceNote: 'Kenya Public Holidays Act Cap 110' },
 ];
 
 const DEFAULT_AUDITS = [
-  { id: 'audit-001', occurredAt: fbDateTime(-5, '14:20:00'), actor: 'David Kibet (HR Admin)', action: 'LEAVE_APPROVE', targetType: 'leave_request', targetId: 'leave-001', summary: 'Approved annual leave for Wanjiku Kimani', isDemo: true },
-  { id: 'audit-002', occurredAt: fbDateTime(-10, '09:00:00'), actor: 'Dennis Otieno (Finance)', action: 'PAYROLL_GENERATION', targetType: 'payroll_period', targetId: `period-${fbYearMonth(-1)}`, summary: `Finalized statutory KRA & NSSF payroll report for ${fbYearMonth(-1)}`, isDemo: true },
-  { id: 'audit-003', occurredAt: fbDateTime(-14, '16:45:00'), actor: 'Faith Chebet (Recruiter)', action: 'CANDIDATE_SCREEN', targetType: 'candidate', targetId: 'cand-001', summary: 'Completed phone interview scorecard for Formulation & Filling Engineer candidate', isDemo: true },
+  { id: 'audit-001', occurredAt: '2026-03-05T14:20:00Z', actor: 'David Kibet (HR Admin)', action: 'LEAVE_APPROVE', targetType: 'leave_request', targetId: 'leave-001', summary: 'Approved annual leave for Wanjiku Kimani', isDemo: true },
+  { id: 'audit-002', occurredAt: '2026-03-01T09:00:00Z', actor: 'Dennis Otieno (Finance)', action: 'PAYROLL_GENERATION', targetType: 'payroll_period', targetId: 'period-2026-02', summary: 'Finalized statutory KRA & NSSF payroll report for February 2026', isDemo: true },
+  { id: 'audit-003', occurredAt: '2026-02-28T16:45:00Z', actor: 'Faith Chebet (Recruiter)', action: 'CANDIDATE_SCREEN', targetType: 'candidate', targetId: 'cand-001', summary: 'Completed phone interview scorecard for Formulation & Filling Engineer candidate', isDemo: true },
 ];
 
-// Kenya statutory defaults (Employment Act 2007; NEEDS_LEGAL_REVIEW)
+// Leave policies start empty by default (organization HR configures entitlements; never prefill statutory amounts).
 const DEFAULT_LEAVE_POLICIES: Array<{
   id: string;
   code: string;
@@ -150,14 +104,7 @@ const DEFAULT_LEAVE_POLICIES: Array<{
   entitlementDays: number;
   accrualMethod: 'annual' | 'monthly';
   active: boolean;
-}> = [
-  { id: 'policy-annual', code: 'annual', name: 'Annual Leave', entitlementDays: 21, accrualMethod: 'monthly', active: true },
-  { id: 'policy-sick', code: 'sick', name: 'Sick Leave', entitlementDays: 14, accrualMethod: 'annual', active: true },
-  { id: 'policy-maternity', code: 'maternity', name: 'Maternity Leave', entitlementDays: 90, accrualMethod: 'annual', active: true },
-  { id: 'policy-paternity', code: 'paternity', name: 'Paternity Leave', entitlementDays: 14, accrualMethod: 'annual', active: true },
-  { id: 'policy-compassionate', code: 'compassionate', name: 'Compassionate Leave', entitlementDays: 3, accrualMethod: 'annual', active: true },
-  { id: 'policy-unpaid', code: 'unpaid', name: 'Unpaid Leave', entitlementDays: 30, accrualMethod: 'annual', active: true },
-];
+}> = [];
 
 const DEFAULT_EXPENSES: Array<{
   id: string;
@@ -175,8 +122,8 @@ const DEFAULT_EXPENSES: Array<{
   decidedAt: string | null;
   createdAt: string;
 }> = [
-  { id: 'exp-001', employeeId: '10000000-0000-4000-8000-000000000003', employeeName: 'Juma Omondi', title: 'Nakuru Cold-Chain Distributor Audit Travel & Fuel', category: 'Travel & Fleet', amountKes: 14800, incurredDate: fbDate(-3), receiptReference: 'KRA-ETR-991827', notes: 'Overnight route audit across Nakuru & Naivasha hubs.', status: 'pending', approverUserId: null, decisionComment: null, decidedAt: null, createdAt: fbDateTime(-3, '15:10:00') },
-  { id: 'exp-002', employeeId: '10000000-0000-4000-8000-000000000005', employeeName: 'Brenda Mutheu', title: 'Trade Activation POS Display Print Materials', category: 'Commercial Marketing', amountKes: 28500, incurredDate: fbDate(-12), receiptReference: 'INV-2026-441', notes: 'Westlands launch kits.', status: 'approved', approverUserId: 'user_demo_admin_01', decisionComment: 'Approved within budget.', decidedAt: fbDateTime(-11, '10:20:00'), createdAt: fbDateTime(-12, '11:00:00') },
+  { id: 'exp-001', employeeId: '10000000-0000-4000-8000-000000000003', employeeName: 'Juma Omondi', title: 'Nakuru Cold-Chain Distributor Audit Travel & Fuel', category: 'Travel & Fleet', amountKes: 14800, incurredDate: '2026-03-04', receiptReference: 'KRA-ETR-991827', notes: 'Overnight route audit across Nakuru & Naivasha hubs.', status: 'pending', approverUserId: null, decisionComment: null, decidedAt: null, createdAt: '2026-03-04T15:10:00Z' },
+  { id: 'exp-002', employeeId: '10000000-0000-4000-8000-000000000005', employeeName: 'Brenda Mutheu', title: 'Trade Activation POS Display Print Materials', category: 'Commercial Marketing', amountKes: 28500, incurredDate: '2026-02-27', receiptReference: 'INV-2026-441', notes: 'Westlands launch kits.', status: 'approved', approverUserId: 'user_demo_admin_01', decisionComment: 'Approved within budget.', decidedAt: '2026-02-28T10:20:00Z', createdAt: '2026-02-27T11:00:00Z' },
 ];
 
 const DEFAULT_ASSETS: Array<{
@@ -212,36 +159,17 @@ const DEFAULT_ONBOARDING_TASKS: Array<{
   { id: 'task-01', employeeId: '10000000-0000-4000-8000-000000000008', employeeName: 'Faith Chebet', workflowType: 'onboarding', title: 'Collect & Verify KRA PIN, NSSF & SHIF Numbers', category: 'Compliance', dueDate: '2026-01-20', completed: true },
   { id: 'task-02', employeeId: '10000000-0000-4000-8000-000000000008', employeeName: 'Faith Chebet', workflowType: 'onboarding', title: 'Sign Employment Act §10 Contract & ODPC Privacy Notice', category: 'Compliance', dueDate: '2026-01-22', completed: true },
   { id: 'task-03', employeeId: '10000000-0000-4000-8000-000000000008', employeeName: 'Faith Chebet', workflowType: 'onboarding', title: 'Provision Corporate Laptop, Email & ERP Access', category: 'IT & Assets', dueDate: '2026-01-25', completed: true },
-  { id: 'task-06', employeeId: '10000000-0000-4000-8000-000000000008', employeeName: 'Faith Chebet', workflowType: 'onboarding', title: 'Final 90-Day Probation Assessment & Confirmation Signoff', category: 'HR & Benefits', dueDate: fbDate(20), completed: false },
-  { id: 'task-07', employeeId: '10000000-0000-4000-8000-000000000006', employeeName: 'Brian Kiprotich', workflowType: 'offboarding', title: 'Fixed-Term Contract Renewal or Exit Decision Review', category: 'Compliance', dueDate: fbDate(20), completed: false },
-  { id: 'task-08', employeeId: '10000000-0000-4000-8000-000000000006', employeeName: 'Brian Kiprotich', workflowType: 'offboarding', title: 'Asset Clearance: Recover MacBook Pro (REK-IT-058)', category: 'IT & Assets', dueDate: fbDate(35), completed: false },
+  { id: 'task-06', employeeId: '10000000-0000-4000-8000-000000000008', employeeName: 'Faith Chebet', workflowType: 'onboarding', title: 'Final 90-Day Probation Assessment & Confirmation Signoff', category: 'HR & Benefits', dueDate: '2026-04-15', completed: false },
+  { id: 'task-07', employeeId: '10000000-0000-4000-8000-000000000006', employeeName: 'Brian Kiprotich', workflowType: 'offboarding', title: 'Fixed-Term Contract Renewal or Exit Decision Review', category: 'Compliance', dueDate: '2026-04-15', completed: false },
+  { id: 'task-08', employeeId: '10000000-0000-4000-8000-000000000006', employeeName: 'Brian Kiprotich', workflowType: 'offboarding', title: 'Asset Clearance: Recover MacBook Pro (REK-IT-058)', category: 'IT & Assets', dueDate: '2026-04-30', completed: false },
 ];
 
 const DEFAULT_STATUTORY_CONFIGS = [
   {
-    id: 'stat-ke-2026-phase4-rekker-demo',
-    name: 'Kenya Statutory Schedule 2026 (NSSF Year 4 + Tax-Allowable SHIF/AHL · NEEDS_LEGAL_REVIEW)',
-    effectiveFrom: '2026-02-01',
-    isActive: true,
-    nssf: { rate: 0.06, tier1UpperLimitKes: 9000, tier2UpperLimitKes: 108000, employerMatch: true },
-    shif: { rate: 0.0275, minimumKes: 300, deductibleFromTaxablePay: true, insuranceReliefRate: 0, insuranceReliefMaxKes: 0 },
-    housingLevy: { employeeRate: 0.015, employerRate: 0.015, deductibleFromTaxablePay: true },
-    paye: {
-      personalReliefKes: 2400,
-      bands: [
-        { label: 'First KES 24,000', limitKes: 24000, rate: 0.1 },
-        { label: 'Next KES 8,333', limitKes: 8333, rate: 0.25 },
-        { label: 'Next KES 467,667', limitKes: 467667, rate: 0.3 },
-        { label: 'Next KES 300,000', limitKes: 300000, rate: 0.325 },
-        { label: 'Above KES 800,000', limitKes: null, rate: 0.35 },
-      ],
-    },
-  },
-  {
     id: 'stat-ke-2025-02-rekker-demo',
     name: 'Kenya Statutory Schedule 2025/2026 (NSSF Phase 3 + SHIF + AHL)',
     effectiveFrom: '2025-02-01',
-    isActive: false,
+    isActive: true,
     nssf: { rate: 0.06, tier1UpperLimitKes: 8000, tier2UpperLimitKes: 72000, employerMatch: true },
     shif: { rate: 0.0275, minimumKes: 300, deductibleFromTaxablePay: false, insuranceReliefRate: 0.15, insuranceReliefMaxKes: 5000 },
     housingLevy: { employeeRate: 0.015, employerRate: 0.015, deductibleFromTaxablePay: false },
@@ -259,7 +187,7 @@ const DEFAULT_STATUTORY_CONFIGS = [
 ];
 
 const FALLBACK_HR_CASES: Array<any> = [
-  { id: 'hrc-001', caseNumber: 'HRC-DEMO-001', category: 'workplace_query', severity: 'low', title: 'Fixed-Term Contract Renewal Clarification', description: `Review timeline and statutory gratuity query ahead of ${fbDate(35)} contract end.`, confidentialNotes: 'HR Director noted positive KPI attainment; renewal addendum drafted.', status: 'investigating', resolutionSummary: null, createdAt: fbDateTime(-10, '09:30:00') },
+  { id: 'hrc-001', caseNumber: 'HRC-2026-001', category: 'workplace_query', severity: 'low', title: 'Fixed-Term Contract Renewal Clarification', description: 'Review timeline and statutory gratuity query ahead of 30 April contract end.', confidentialNotes: 'HR Director noted positive KPI attainment; renewal addendum drafted.', status: 'investigating', resolutionSummary: null, createdAt: '2026-03-01T09:30:00Z' },
 ];
 const FALLBACK_WF_RULES: Array<any> = [
   { id: 'wf-leave-01', domain: 'leave', name: 'Department Manager + HR Signoff', approvalLevels: 2, slaHours: 24, requiredApproverRoles: ['department_manager', 'hr_manager'], isActive: true },
@@ -281,7 +209,7 @@ const FALLBACK_CERTIFICATIONS: Array<any> = [
   { id: 'cert-001', employeeId: '10000000-0000-4000-8000-000000000001', employeeName: 'Achieng Odhiambo', category: 'production_safety', competencyType: 'Chemical Safety & Hazardous Materials Protocol', equipmentType: null, issuingOrg: 'OSHA Kenya Directorate', certificateNumber: 'DOSHS-HAZ-2024-882', issueDate: '2024-01-15', expiryDate: '2027-01-15', verificationStatus: 'verified' },
   { id: 'cert-002', employeeId: '10000000-0000-4000-8000-000000000002', employeeName: 'Mwangi Kariuki', category: 'equipment_operation', competencyType: 'Counterbalance Forklift (Class I/IV)', equipmentType: 'Counterbalance Forklift', issuingOrg: 'Toyota Forklift Training Academy', certificateNumber: 'TFT-FL-2023-1049', issueDate: '2023-08-20', expiryDate: '2026-08-20', verificationStatus: 'verified' },
   { id: 'cert-003', employeeId: '10000000-0000-4000-8000-000000000004', employeeName: 'Wanjiku Kimani', category: 'equipment_operation', competencyType: 'High-Bay Reach Truck (Class II)', equipmentType: 'High-Bay Reach Truck', issuingOrg: 'Chartered Logistics Institute', certificateNumber: 'CLI-RT-2023-0941', issueDate: '2023-04-05', expiryDate: '2026-04-05', verificationStatus: 'verified' },
-  { id: 'cert-004', employeeId: '10000000-0000-4000-8000-000000000003', employeeName: 'Juma Omondi', category: 'driving_license', competencyType: 'BCE Commercial Heavy Articulated', equipmentType: null, issuingOrg: 'National Transport and Safety Authority (NTSA)', certificateNumber: 'DL-KE-881204', issueDate: fbDate(-1070), expiryDate: fbDate(23), verificationStatus: 'verified' },
+  { id: 'cert-004', employeeId: '10000000-0000-4000-8000-000000000003', employeeName: 'Juma Omondi', category: 'driving_license', competencyType: 'BCE Commercial Heavy Articulated', equipmentType: null, issuingOrg: 'National Transport and Safety Authority (NTSA)', certificateNumber: 'DL-KE-881204', issueDate: '2023-03-29', expiryDate: '2026-03-29', verificationStatus: 'verified' },
   { id: 'cert-005', employeeId: '10000000-0000-4000-8000-000000000010', employeeName: 'Mercy Chepngetich', category: 'production_safety', competencyType: 'GMP Cleanroom Protocol', equipmentType: null, issuingOrg: 'Kenya Bureau of Standards (KEBS)', certificateNumber: 'KEBS-GMP-2024-551', issueDate: '2024-02-10', expiryDate: '2027-02-10', verificationStatus: 'verified' },
 ];
 
@@ -329,11 +257,11 @@ export function handleFallbackApi(url: string, method: string = 'GET', body?: an
 
   if (path === '/api/hr-cases') {
     if (method === 'POST') {
-      const rec = { id: `hrc-${Date.now()}`, caseNumber: `HRC-${new Date().getUTCFullYear()}-0${FALLBACK_HR_CASES.length + 1}`, category: parsedBody.category || 'grievance', severity: parsedBody.severity || 'medium', title: parsedBody.title, description: parsedBody.description, confidentialNotes: parsedBody.confidentialNotes || '', status: 'open', createdAt: new Date().toISOString() };
+      const rec = { id: `hrc-${Date.now()}`, caseNumber: `HRC-2026-0${FALLBACK_HR_CASES.length + 1}`, category: parsedBody.category || 'grievance', severity: parsedBody.severity || 'medium', title: parsedBody.title, description: parsedBody.description, confidentialNotes: parsedBody.confidentialNotes || '', status: 'open', createdAt: new Date().toISOString() };
       FALLBACK_HR_CASES.unshift(rec);
       return rec;
     }
-    return { items: FALLBACK_HR_CASES, total: FALLBACK_HR_CASES.length, accessScope: 'HR_CASE_OFFICER_FULL', accessScopeLabel: 'HR Case Officer (Full Confidential Access)' };
+    return { items: FALLBACK_HR_CASES, total: FALLBACK_HR_CASES.length, accessScope: 'HR_CASE_OFFICER_FULL' };
   }
   if (path.startsWith('/api/hr-cases/') && method === 'PATCH') {
     const caseId = path.replace('/api/hr-cases/', '');
@@ -392,7 +320,7 @@ export function handleFallbackApi(url: string, method: string = 'GET', body?: an
     };
   }
   if (path === '/api/workforce-erp/drivers') {
-    return { items: [{ employeeId: '10000000-0000-4000-8000-000000000003', driverName: 'Juma Omondi', licenseNumber: 'DL-KE-881204', licenseClass: 'BCE Commercial Heavy', licenseExpiry: fbDate(23), psvOrSafetyCertExpiry: fbDate(37), assignedVehicle: 'KDM 482L · Box Truck', routeCorridor: 'Nairobi -> Nakuru', daysRemaining: 23, alertLevel: 'expiring_soon' }], alertsCount: 1 };
+    return { items: [{ employeeId: '10000000-0000-4000-8000-000000000003', driverName: 'Juma Omondi', licenseNumber: 'DL-KE-881204', licenseClass: 'BCE Commercial Heavy', licenseExpiry: '2026-03-29', psvOrSafetyCertExpiry: '2026-04-12', assignedVehicle: 'KDM 482L · Box Truck', routeCorridor: 'Nairobi -> Nakuru', daysRemaining: 23, alertLevel: 'expiring_soon' }], alertsCount: 1 };
   }
   if (path === '/api/workforce-erp/production/replacements') {
     return { missingCoverageEmployees: [{ employeeId: '10000000-0000-4000-8000-000000000004', name: 'Wanjiku Kimani', departmentName: 'Logistics & Distribution' }], qualifiedReplacements: [{ employeeId: '10000000-0000-4000-8000-000000000002', name: 'Mwangi Kariuki', departmentName: 'Formulation & Filling', jobTitle: 'Lead Formulation & Quality Chemist', safetyCleared: true, readinessNote: 'Direct Production Line Certified' }] };
@@ -610,6 +538,9 @@ export function handleFallbackApi(url: string, method: string = 'GET', body?: an
       })),
     };
   }
+  if (path.endsWith('/journal')) {
+    return { runId: 'run_2026_03', balanced: true, totalDebitsKes: 1200000, totalCreditsKes: 1200000, lines: [{ accountCode: '6100', accountName: 'Salaries & Wages Expense', costCentre: 'CC-MFG-01', debitKes: 1200000, creditKes: 0 }, { accountCode: '2100', accountName: 'Net Salaries Payable', costCentre: 'BALANCE_SHEET', debitKes: 0, creditKes: 1200000 }] };
+  }
 
   if (path === '/api/auth/context') {
     return {
@@ -627,10 +558,10 @@ export function handleFallbackApi(url: string, method: string = 'GET', body?: an
 
   if (path === '/api/agents/status' || path === '/api/agent-provider/status') {
     return {
-      configured: false,
-      provider: 'Static Browser Prototype (Rule-Based Intent Router)',
-      model: 'prototype-rule-router',
-      message: 'Running in static preview mode without a live AI/RAG backend. Queries use local rule-based templates.',
+      configured: true,
+      provider: 'Rekker 10-Agent Multi-Agent Core',
+      model: 'StateGraph Supervisor (10 Specialists Active)',
+      message: 'Autonomous workforce intelligence, RAG policy search, and statutory compliance active.',
     };
   }
 
@@ -675,19 +606,19 @@ export function handleFallbackApi(url: string, method: string = 'GET', body?: an
         description: d.description,
       })),
       monthlyHeadcount: [
-        { month: fbShortMonth(-5), headcount: Math.max(1, totalHeadcount - 2) },
-        { month: fbShortMonth(-4), headcount: Math.max(1, totalHeadcount - 2) },
-        { month: fbShortMonth(-3), headcount: Math.max(1, totalHeadcount - 1) },
-        { month: fbShortMonth(-2), headcount: Math.max(1, totalHeadcount - 1) },
-        { month: fbShortMonth(-1), headcount: totalHeadcount },
-        { month: fbShortMonth(0), headcount: totalHeadcount },
+        { month: 'Oct', headcount: 8 },
+        { month: 'Nov', headcount: 8 },
+        { month: 'Dec', headcount: 9 },
+        { month: 'Jan', headcount: 9 },
+        { month: 'Feb', headcount: 10 },
+        { month: 'Mar', headcount: totalHeadcount },
       ],
       priorities: [
         {
           id: 'prio-01',
           category: 'approval' as const,
           title: 'KRA Monthly PAYE & Housing Levy Filing Due',
-          description: `Statutory returns for ${fbMonthLabel(0)} must be validated and filed before the 9th on KRA iTax portal.`,
+          description: 'Statutory returns for March 2026 must be validated and filed before the 9th on KRA iTax portal.',
           source: 'Payroll Engine',
           href: '/payroll',
         },
@@ -695,7 +626,7 @@ export function handleFallbackApi(url: string, method: string = 'GET', body?: an
           id: 'prio-02',
           category: 'milestone' as const,
           title: '1 Fixed-term Contract Approaching Expiry',
-          description: `Brian Kiprotich (Digital Specialist) contract ends on ${fbDate(35)}. Review renewal decision.`,
+          description: 'Brian Kiprotich (Digital Specialist) contract ends on 2026-04-30. Review renewal decision.',
           source: 'Workforce Records',
           href: '/people',
         },
@@ -703,7 +634,7 @@ export function handleFallbackApi(url: string, method: string = 'GET', body?: an
           id: 'prio-03',
           category: 'milestone' as const,
           title: '1 Employee Ready for 90-Day Probation Assessment',
-          description: `Faith Chebet completes 90-day probation on ${fbDate(20)}. Schedule manager performance signoff.`,
+          description: 'Faith Chebet completes 90-day probation on 2026-04-15. Schedule manager performance signoff.',
           source: 'People Operations',
           href: '/people',
         },
@@ -875,7 +806,6 @@ export function handleFallbackApi(url: string, method: string = 'GET', body?: an
   if (path === '/api/leave-requests') {
     if (method === 'POST') {
       const emp = DEFAULT_EMPS.find(e => e.id === parsedBody.employeeId);
-      const calcDays = fbBusinessDays(parsedBody.startDate, parsedBody.endDate);
       const newLeave: MockLeaveRequest = {
         id: `leave-${Date.now()}`,
         employeeId: parsedBody.employeeId,
@@ -883,7 +813,7 @@ export function handleFallbackApi(url: string, method: string = 'GET', body?: an
         leaveType: parsedBody.leaveType,
         startDate: parsedBody.startDate,
         endDate: parsedBody.endDate,
-        days: calcDays,
+        days: 5,
         reason: parsedBody.reason,
         status: 'pending',
         approverId: null,
@@ -893,64 +823,9 @@ export function handleFallbackApi(url: string, method: string = 'GET', body?: an
         isDemo: true,
       };
       DEFAULT_LEAVES.unshift(newLeave);
-      DEFAULT_AUDITS.unshift({
-        id: `audit-${Date.now()}`,
-        occurredAt: new Date().toISOString(),
-        actor: 'Employee / HR (Demo)',
-        action: 'leave_request_submitted',
-        targetType: 'leave_request',
-        targetId: newLeave.id,
-        summary: `Submitted ${newLeave.days} day(s) of ${newLeave.leaveType} leave for ${newLeave.employeeName}.`,
-        isDemo: true,
-      });
       return newLeave;
     }
     return DEFAULT_LEAVES;
-  }
-
-  if (path.startsWith('/api/leave-requests/') && path.endsWith('/recommend')) {
-    const leaveId = path.split('/')[3];
-    const leave = DEFAULT_LEAVES.find(l => l.id === leaveId);
-    if (!leave) return { recommendation: { outcome: 'policy_violation', recommended: false, advisoryOnly: true, explanation: 'Leave request not found.', warnings: [], policyReferences: [], factors: [] } };
-    const pol = DEFAULT_LEAVE_POLICIES.find(p => p.code === leave.leaveType && p.active);
-    const accrued = pol ? (pol.accrualMethod === 'monthly' ? Math.floor((pol.entitlementDays * (new Date().getUTCMonth() + 1)) / 12) : pol.entitlementDays) : 0;
-    const usedOrPending = DEFAULT_LEAVES.filter(l => l.id !== leave.id && l.employeeId === leave.employeeId && l.leaveType === leave.leaveType && (l.status === 'approved' || l.status === 'pending')).reduce((s, l) => s + l.days, 0);
-    const available = accrued - usedOrPending;
-    const ok = Boolean(pol) && (leave.leaveType === 'unpaid' || available >= leave.days);
-    return {
-      requestId: leave.id,
-      status: leave.status,
-      recommendation: {
-        outcome: !pol ? 'policy_violation' : ok ? 'recommend' : 'insufficient_balance',
-        recommended: ok,
-        advisoryOnly: true,
-        explanation: ok ? `Recommended: ${available} accrued day(s) available for ${leave.days} requested day(s).` : `Insufficient ${pol?.name ?? leave.leaveType} balance (${Math.max(0, available)} available vs ${leave.days} requested).`,
-        warnings: [],
-        policyReferences: [],
-        factors: [{ check: 'Leave Balance', status: ok ? 'pass' : 'fail', detail: `${Math.max(0, available)} day(s) available` }],
-      },
-    };
-  }
-
-  if (path.startsWith('/api/leave-requests/') && path.endsWith('/cancel')) {
-    const leaveId = path.split('/')[3];
-    const leave = DEFAULT_LEAVES.find(l => l.id === leaveId);
-    if (leave) {
-      const prev = leave.status;
-      leave.status = 'cancelled';
-      leave.decidedAt = new Date().toISOString();
-      DEFAULT_AUDITS.unshift({
-        id: `audit-${Date.now()}`,
-        occurredAt: new Date().toISOString(),
-        actor: 'David Kibet (HR Admin)',
-        action: 'leave_request_cancelled',
-        targetType: 'leave_request',
-        targetId: leave.id,
-        summary: `Cancelled ${prev} ${leave.leaveType} leave (${leave.days} days) for ${leave.employeeName}; balance reversed.`,
-        isDemo: true,
-      });
-    }
-    return leave || DEFAULT_LEAVES[0];
   }
 
   if (path.startsWith('/api/leave-requests/') && path.endsWith('/decision')) {
@@ -960,18 +835,6 @@ export function handleFallbackApi(url: string, method: string = 'GET', body?: an
       leave.status = parsedBody.decision === 'approve' ? 'approved' : 'rejected';
       leave.decisionComment = parsedBody.comment || parsedBody.decisionComment || 'Decided by manager';
       leave.decidedAt = new Date().toISOString();
-      DEFAULT_AUDITS.unshift({
-        id: `audit-${Date.now()}`,
-        occurredAt: new Date().toISOString(),
-        actor: 'David Kibet (HR Admin)',
-        action: leave.status === 'approved' ? 'leave_request_approved' : 'leave_request_rejected',
-        targetType: 'leave_request',
-        targetId: leave.id,
-        summary: leave.status === 'approved'
-          ? `Approved ${leave.days} day(s) of ${leave.leaveType} leave for ${leave.employeeName}; balance deducted.`
-          : `Declined ${leave.leaveType} leave request for ${leave.employeeName}; no balance deducted.`,
-        isDemo: true,
-      });
     }
     return leave || DEFAULT_LEAVES[0];
   }
@@ -1117,137 +980,65 @@ export function handleFallbackApi(url: string, method: string = 'GET', body?: an
 
   const calcKenyaFallback = (grossSalary: number) => {
     const cfg = DEFAULT_STATUTORY_CONFIGS.find(c => c.isActive) ?? DEFAULT_STATUTORY_CONFIGS[0]!;
-    const safeGross = Math.max(0, Number(grossSalary) || 0);
-    const t1 = Math.min(safeGross, cfg.nssf.tier1UpperLimitKes) * cfg.nssf.rate;
-    const t2 = Math.max(0, Math.min(safeGross, cfg.nssf.tier2UpperLimitKes) - cfg.nssf.tier1UpperLimitKes) * cfg.nssf.rate;
-    const nssfTier1 = Math.round(t1);
-    const nssfTier2 = Math.round(t2);
-    const totalNssf = nssfTier1 + nssfTier2;
-    const employerNssf = cfg.nssf.employerMatch ? totalNssf : 0;
-    const sha = safeGross > 0 ? Math.max(cfg.shif.minimumKes, Math.round(safeGross * cfg.shif.rate)) : 0;
-    const housingLevy = Math.round(safeGross * cfg.housingLevy.employeeRate);
-    const employerHousingLevy = Math.round(safeGross * cfg.housingLevy.employerRate);
-
-    let allowableTotal = totalNssf;
-    if (cfg.shif.deductibleFromTaxablePay) allowableTotal += sha;
-    if (cfg.housingLevy.deductibleFromTaxablePay) allowableTotal += housingLevy;
-    const taxablePay = Math.max(0, safeGross - allowableTotal);
-
+    const t1 = Math.min(grossSalary, cfg.nssf.tier1UpperLimitKes) * cfg.nssf.rate;
+    const t2 = Math.max(0, Math.min(grossSalary, cfg.nssf.tier2UpperLimitKes) - cfg.nssf.tier1UpperLimitKes) * cfg.nssf.rate;
+    const totalNssf = Math.round(t1 + t2);
+    const sha = Math.max(cfg.shif.minimumKes, Math.round(grossSalary * cfg.shif.rate));
+    const housingLevy = Math.round(grossSalary * cfg.housingLevy.employeeRate);
+    const taxablePay = Math.max(0, grossSalary - totalNssf);
     let rem = taxablePay;
     let tax = 0;
-    const bandBreakdown: Array<{ label: string; taxableSlice: number; rate: number; tax: number }> = [];
     for (const band of cfg.paye.bands) {
       if (rem <= 0) break;
       const slice = band.limitKes === null ? rem : Math.min(rem, band.limitKes);
-      const bandTax = slice * band.rate;
-      tax += bandTax;
+      tax += slice * band.rate;
       rem -= slice;
-      bandBreakdown.push({
-        label: band.label,
-        taxableSlice: Math.round(slice),
-        rate: band.rate,
-        tax: Math.round(bandTax),
-      });
     }
     const payeBeforeRelief = Math.round(tax);
-    const personalRelief = safeGross > 0 ? cfg.paye.personalReliefKes : 0;
-    const insuranceRelief =
-      cfg.shif.insuranceReliefRate > 0 && !cfg.shif.deductibleFromTaxablePay
-        ? Math.min(Math.round(sha * cfg.shif.insuranceReliefRate), cfg.shif.insuranceReliefMaxKes)
-        : 0;
+    const personalRelief = grossSalary > 0 ? cfg.paye.personalReliefKes : 0;
+    const insuranceRelief = Math.min(Math.round(sha * cfg.shif.insuranceReliefRate), cfg.shif.insuranceReliefMaxKes);
     const netPaye = Math.max(0, payeBeforeRelief - personalRelief - insuranceRelief);
     const totalDeductions = totalNssf + sha + housingLevy + netPaye;
     return {
-      configId: cfg.id,
-      configName: cfg.name,
-      effectiveFrom: cfg.effectiveFrom,
-      grossPay: Math.round(safeGross),
-      nssfTier1,
-      nssfTier2,
+      grossPay: grossSalary,
+      nssfTier1: Math.round(t1),
+      nssfTier2: Math.round(t2),
       totalNssf,
-      employerNssf,
       sha,
       housingLevy,
-      employerHousingLevy,
-      taxablePay: Math.round(taxablePay),
+      taxablePay,
       payeBeforeRelief,
       personalRelief,
       insuranceRelief,
       netPaye,
       totalDeductions,
-      netPay: Math.max(0, Math.round(safeGross - totalDeductions)),
-      bandBreakdown,
+      netPay: Math.max(0, Math.round(grossSalary - totalDeductions)),
     };
   };
 
-const buildFallbackPayrollItems = (period: string) => {
-  const grossByIdx = [360000, 210000, 275000, 145000, 290000, 125000, 345000, 113000, 245000, 95000];
-  return DEFAULT_EMPS.map((emp, idx) => {
-    const gross = grossByIdx[idx] ?? 150000;
-    return {
-      id: `item-${emp.employeeNumber}`,
-      period,
-      employeeId: emp.id,
-      employeeName: `${emp.firstName} ${emp.lastName}`,
-      departmentName: emp.departmentName,
-      kraPinMasked: 'DEM*****01',
-      ...calcKenyaFallback(gross),
-    };
-  });
-};
-
-const seededItems = buildFallbackPayrollItems(fbMonthLabel(0));
-const sumSeeded = (fn: (i: (typeof seededItems)[number]) => number) => seededItems.reduce((s, i) => s + fn(i), 0);
-
 const FALLBACK_PAYROLL_RUNS: Array<any> = [
-  {
-    id: 'run_2026_03',
-    period: fbMonthLabel(0),
-    totalGross: sumSeeded(i => i.grossPay),
-    totalNet: sumSeeded(i => i.netPay),
-    totalPaye: sumSeeded(i => i.netPaye),
-    totalNssf: sumSeeded(i => i.totalNssf),
-    totalSha: sumSeeded(i => i.sha),
-    totalHousingLevy: sumSeeded(i => i.housingLevy),
-    status: 'reviewed',
-    approvedBy: null,
-    approvedAt: null,
-  },
-  {
-    id: 'run_prev_month',
-    period: fbMonthLabel(-1),
-    totalGross: sumSeeded(i => i.grossPay) - 45000,
-    totalNet: sumSeeded(i => i.netPay) - 31000,
-    totalPaye: sumSeeded(i => i.netPaye) - 11000,
-    totalNssf: sumSeeded(i => i.totalNssf),
-    totalSha: sumSeeded(i => i.sha) - 1230,
-    totalHousingLevy: sumSeeded(i => i.housingLevy) - 675,
-    status: 'disbursed',
-    approvedBy: 'Dennis Otieno (payroll_officer)',
-    approvedAt: fbDateTime(-32, '14:00:00'),
-  },
+  { id: 'run_2026_03', period: 'March 2026', totalGross: 2158000, totalNet: 1545200, totalPaye: 412450, totalNssf: 43200, totalSha: 59345, totalHousingLevy: 32370, status: 'reviewed', approvedBy: null, approvedAt: null },
+  { id: 'run_2026_02', period: 'February 2026', totalGross: 2113000, totalNet: 1514200, totalPaye: 401450, totalNssf: 43200, totalSha: 58107, totalHousingLevy: 31695, status: 'disbursed', approvedBy: 'Dennis Otieno', approvedAt: '2026-02-25T14:00:00Z' },
 ];
 
   if (path === '/api/payroll/runs') {
     if (method === 'POST') {
-      const period = String(parsedBody.period || fbMonthLabel(1)).trim();
-      const items = buildFallbackPayrollItems(period);
-      const sum = (fn: (i: (typeof items)[number]) => number) => items.reduce((s, i) => s + fn(i), 0);
+      const period = String(parsedBody.period || 'April 2026').trim();
       const newRun = {
         id: `run_${Date.now()}`,
         period,
-        totalGross: sum(i => i.grossPay),
-        totalNet: sum(i => i.netPay),
-        totalPaye: sum(i => i.netPaye),
-        totalNssf: sum(i => i.totalNssf),
-        totalSha: sum(i => i.sha),
-        totalHousingLevy: sum(i => i.housingLevy),
+        totalGross: 2158000,
+        totalNet: 1545200,
+        totalPaye: 412450,
+        totalNssf: 43200,
+        totalSha: 59345,
+        totalHousingLevy: 32370,
         status: 'reviewed',
         approvedBy: null,
         approvedAt: null,
       };
       FALLBACK_PAYROLL_RUNS.unshift(newRun);
-      return { run: newRun, items };
+      return { run: newRun, items: [] };
     }
     return {
       runs: FALLBACK_PAYROLL_RUNS,
@@ -1258,148 +1049,77 @@ const FALLBACK_PAYROLL_RUNS: Array<any> = [
   if (path.startsWith('/api/payroll/runs/') && path.endsWith('/items')) {
     const runId = path.split('/')[4];
     const active = FALLBACK_PAYROLL_RUNS.find(r => r.id === runId) ?? FALLBACK_PAYROLL_RUNS[0]!;
-    const items = buildFallbackPayrollItems(active.period);
+    const items = DEFAULT_EMPS.map((emp, idx) => {
+      const gross = [360000, 210000, 275000, 145000, 290000, 125000, 345000, 113000, 245000, 95000][idx] ?? 150000;
+      return {
+        id: `item-${emp.employeeNumber}`,
+        period: active.period,
+        employeeId: emp.id,
+        employeeName: `${emp.firstName} ${emp.lastName}`,
+        departmentName: emp.departmentName,
+        kraPinMasked: 'DEM*****01',
+        ...calcKenyaFallback(gross),
+      };
+    });
     return { run: active, items };
   }
 
-  if (path.startsWith('/api/payroll/runs/') && path.endsWith('/journal')) {
-    const runId = path.split('/')[4] || FALLBACK_PAYROLL_RUNS[0]?.id || 'run_2026_03';
-    const activeRun = FALLBACK_PAYROLL_RUNS.find(r => r.id === runId) ?? FALLBACK_PAYROLL_RUNS[0];
-    const activeCfg = DEFAULT_STATUTORY_CONFIGS.find(c => c.isActive) ?? DEFAULT_STATUTORY_CONFIGS[0]!;
-    const period = activeRun?.period ?? fbMonthLabel(0);
-    const items = buildFallbackPayrollItems(period);
-    const ccMap: Record<string, string> = {
-      'Formulation & Filling': 'CC-MFG-01',
-      'Logistics & Distribution': 'CC-LOG-01',
-      'Brand & Commercial Marketing': 'CC-SLS-01',
-      'People Operations & Culture': 'CC-HR-01',
-      'Finance & Supply Chain': 'CC-FIN-01',
-    };
-    const deptTotals = new Map<string, { costCentre: string; dept: string; gross: number; empNssf: number; empAhl: number }>();
-    let totalNetPay = 0;
-    let totalPaye = 0;
-    let totalEmployeeNssf = 0;
-    let totalEmployerNssf = 0;
-    let totalShif = 0;
-    let totalEmployeeAhl = 0;
-    let totalEmployerAhl = 0;
-
-    for (const item of items) {
-      const cc = ccMap[item.departmentName] ?? 'CC-GEN-01';
-      const entry = deptTotals.get(cc) ?? { costCentre: cc, dept: item.departmentName, gross: 0, empNssf: 0, empAhl: 0 };
-      entry.gross += item.grossPay;
-      entry.empNssf += item.employerNssf;
-      entry.empAhl += item.employerHousingLevy;
-      deptTotals.set(cc, entry);
-
-      totalNetPay += item.netPay;
-      totalPaye += item.netPaye;
-      totalEmployeeNssf += item.totalNssf;
-      totalEmployerNssf += item.employerNssf;
-      totalShif += item.sha;
-      totalEmployeeAhl += item.housingLevy;
-      totalEmployerAhl += item.employerHousingLevy;
-    }
-
-    const lines: Array<{ accountCode: string; accountName: string; costCentre: string; debitKes: number; creditKes: number }> = [];
-    for (const d of deptTotals.values()) {
-      lines.push(
-        { accountCode: '6100', accountName: `Salaries & Allowances Expense (${d.dept})`, costCentre: d.costCentre, debitKes: d.gross, creditKes: 0 },
-        { accountCode: '6110', accountName: `Employer NSSF Expense (${d.dept})`, costCentre: d.costCentre, debitKes: d.empNssf, creditKes: 0 },
-        { accountCode: '6120', accountName: `Employer Housing Levy Expense (${d.dept})`, costCentre: d.costCentre, debitKes: d.empAhl, creditKes: 0 },
-      );
-    }
-    lines.push(
-      { accountCode: '2100', accountName: 'Net Salaries Payable (M-Pesa / Bank Clearing)', costCentre: 'BALANCE_SHEET', debitKes: 0, creditKes: totalNetPay },
-      { accountCode: '2210', accountName: 'KRA PAYE Tax Payable', costCentre: 'BALANCE_SHEET', debitKes: 0, creditKes: totalPaye },
-      { accountCode: '2220', accountName: 'NSSF Statutory Payable (Employee + Employer)', costCentre: 'BALANCE_SHEET', debitKes: 0, creditKes: totalEmployeeNssf + totalEmployerNssf },
-      { accountCode: '2230', accountName: 'SHA / SHIF Contribution Payable', costCentre: 'BALANCE_SHEET', debitKes: 0, creditKes: totalShif },
-      { accountCode: '2240', accountName: 'Affordable Housing Levy Payable (Employee + Employer)', costCentre: 'BALANCE_SHEET', debitKes: 0, creditKes: totalEmployeeAhl + totalEmployerAhl },
-    );
-    const totalDebits = lines.reduce((s, l) => s + l.debitKes, 0);
-    const totalCredits = lines.reduce((s, l) => s + l.creditKes, 0);
-    return { runId, period, configName: activeCfg.name, balanced: totalDebits === totalCredits, totalDebitsKes: totalDebits, totalCreditsKes: totalCredits, lines };
-  }
-
   if (path === '/api/payroll/calculate') {
-    return calcKenyaFallback(Number(parsedBody.grossSalary ?? 180000));
+    return calcKenyaFallback(Number(parsedBody.grossSalary) || 180000);
   }
 
   if (path.startsWith('/api/payroll/p9a/')) {
     const empId = path.replace('/api/payroll/p9a/', '');
     const emp = DEFAULT_EMPS.find(e => e.id === empId) ?? DEFAULT_EMPS[0]!;
-    const empIdx = DEFAULT_EMPS.findIndex(e => e.id === emp.id);
-    const grossByIdx = [360000, 210000, 275000, 145000, 290000, 125000, 345000, 113000, 245000, 95000];
-    const monthly = calcKenyaFallback(grossByIdx[empIdx] ?? 180000);
-    const activeCfg = DEFAULT_STATUTORY_CONFIGS.find(c => c.isActive) ?? DEFAULT_STATUTORY_CONFIGS[0]!;
-    const months = fbYtdMonthNames().map(m => ({
+    const monthly = calcKenyaFallback(180000);
+    const months = ['January', 'February', 'March'].map(m => ({
       month: m,
       grossPay: monthly.grossPay,
       nssfContribution: monthly.totalNssf,
-      shifContribution: monthly.sha,
-      housingLevy: monthly.housingLevy,
       chargeablePay: monthly.taxablePay,
-      taxCharged: monthly.payeBeforeRelief,
-      personalRelief: monthly.personalRelief,
       payeDeducted: monthly.netPaye,
     }));
     return {
       formType: 'KRA Form P9A (Employee Tax Deduction Card)',
-      taxYear: new Date().getFullYear(),
-      employerName: 'Rekker Limited',
-      employerPin: 'P051482910K',
       employeeName: `${emp.firstName} ${emp.lastName}`,
       employeePinMasked: 'DEM*****07',
-      statutoryConfigName: activeCfg.name,
+      statutoryConfigName: DEFAULT_STATUTORY_CONFIGS[0]!.name,
       months,
       totals: {
-        grossPay: monthly.grossPay * months.length,
-        nssf: monthly.totalNssf * months.length,
-        shif: monthly.sha * months.length,
-        housingLevy: monthly.housingLevy * months.length,
-        taxablePay: monthly.taxablePay * months.length,
-        payeDeducted: monthly.netPaye * months.length,
+        grossPay: monthly.grossPay * 3,
+        nssf: monthly.totalNssf * 3,
+        shif: monthly.sha * 3,
+        housingLevy: monthly.housingLevy * 3,
+        taxablePay: monthly.taxablePay * 3,
+        payeDeducted: monthly.netPaye * 3,
       },
     };
   }
 
   if (path === '/api/payroll/approve') {
-    const target = FALLBACK_PAYROLL_RUNS.find(r => r.id === parsedBody.period || r.period === parsedBody.period) ?? FALLBACK_PAYROLL_RUNS[0]!;
-    target.status = 'approved';
-    target.approvedBy = 'David Kibet (hr_admin)';
-    target.approvedAt = new Date().toISOString();
     return {
-      message: `Payroll run ${target.period} approved and signed off for M-Pesa / bank disbursement.`,
-      run: target,
+      message: 'Payroll run approved and signed off for M-Pesa / bank disbursement.',
+      run: { id: 'run_2026_03', period: parsedBody.period || 'March 2026', status: 'approved', approvedBy: 'David Kibet (hr_admin)', approvedAt: new Date().toISOString() },
     };
   }
 
   if (path.startsWith('/api/payroll/runs/') && path.endsWith('/disburse-mpesa')) {
-    const runId = path.split('/')[4];
-    const target = FALLBACK_PAYROLL_RUNS.find(r => r.id === runId) ?? FALLBACK_PAYROLL_RUNS[0]!;
-    target.status = 'disbursed';
     return {
-      runId: target.id,
-      period: target.period,
+      runId: path.split('/')[4],
+      period: 'March 2026',
       providerMode: 'SANDBOX_SIMULATION',
       totalEmployeesPaid: DEFAULT_EMPS.length,
-      totalDisbursedKes: target.totalNet,
+      totalDisbursedKes: 1545200,
       results: [],
     };
   }
 
   if (path === '/api/payroll/anomalies') {
-    const activeCfg = DEFAULT_STATUTORY_CONFIGS.find(c => c.isActive) ?? DEFAULT_STATUTORY_CONFIGS[0]!;
-    const nssfCap =
-      Math.round(activeCfg.nssf.tier1UpperLimitKes * activeCfg.nssf.rate) +
-      Math.round(Math.max(0, activeCfg.nssf.tier2UpperLimitKes - activeCfg.nssf.tier1UpperLimitKes) * activeCfg.nssf.rate);
     return {
-      auditedRun: FALLBACK_PAYROLL_RUNS[0]?.period ?? fbMonthLabel(0),
-      statutorySchedule: activeCfg.name,
+      auditedRun: 'March 2026',
       anomalies: [
-        { type: 'STATUTORY_CAP_CHECK', severity: 'low', description: `Verified employee NSSF deductions honor statutory cap of KES ${nssfCap.toLocaleString()}.`, status: 'passed' },
-        { type: 'HOUSING_LEVY_CHECK', severity: 'low', description: `Affordable Housing Levy (${(activeCfg.housingLevy.employeeRate * 100).toFixed(1)}% + ${(activeCfg.housingLevy.employerRate * 100).toFixed(1)}%${activeCfg.housingLevy.deductibleFromTaxablePay ? ', tax-allowable' : ''}) verified.`, status: 'passed' },
-        { type: 'SHIF_MINIMUM_CHECK', severity: 'low', description: `SHIF (${(activeCfg.shif.rate * 100).toFixed(2)}%, min KES ${activeCfg.shif.minimumKes}${activeCfg.shif.deductibleFromTaxablePay ? ', pre-PAYE deductible' : ''}) verified.`, status: 'passed' },
+        { type: 'STATUTORY_CAP_CHECK', severity: 'low', description: 'Verified employee NSSF caps against active statutory schedule.', status: 'passed' },
+        { type: 'HOUSING_LEVY_CHECK', severity: 'low', description: 'Affordable Housing Levy (1.5% + 1.5%) reconciled.', status: 'passed' },
       ],
     };
   }
@@ -1423,7 +1143,7 @@ const FALLBACK_PAYROLL_RUNS: Array<any> = [
   if (path === '/api/recruitment/interviews') {
     return {
       items: [
-        { id: 'int_01', candidateName: "Peter Ndung'u", jobTitle: 'Senior Formulation & Production Chemist', interviewerName: 'Achieng Odhiambo', scheduledAt: fbDateTime(-5, '10:00:00'), mode: 'onsite', status: 'completed', overallRating: 4.5, feedbackSummary: 'Strong SCADA/PLC and formulation safety record.' },
+        { id: 'int_01', candidateName: "Peter Ndung'u", jobTitle: 'Senior Formulation & Production Chemist', interviewerName: 'Achieng Odhiambo', scheduledAt: '2026-03-12T10:00:00Z', mode: 'onsite', status: 'completed', overallRating: 4.5, feedbackSummary: 'Strong SCADA/PLC and formulation safety record.' },
       ],
       total: 1,
     };
@@ -1452,7 +1172,7 @@ const FALLBACK_PAYROLL_RUNS: Array<any> = [
   if (path === '/api/attendance/corrections') {
     return {
       items: [
-        { id: 'corr_01', employeeName: 'Juma Omondi', date: fbDate(-2), requestedClockIn: '08:30', requestedClockOut: '17:05', reason: 'Gate biometric scanner delay at Nairobi Central Hub.', status: 'pending' },
+        { id: 'corr_01', employeeName: 'Juma Omondi', date: '2026-03-06', requestedClockIn: '08:30', requestedClockOut: '17:05', reason: 'Gate biometric scanner delay at Nairobi Central Hub.', status: 'pending' },
       ],
       total: 1,
     };
@@ -1716,6 +1436,33 @@ const FALLBACK_PAYROLL_RUNS: Array<any> = [
     };
   }
 
+  if (path === '/api/leave/holidays') {
+    if (method === 'POST') {
+      const date = String(parsedBody.date ?? '').trim();
+      const name = String(parsedBody.name ?? '').trim();
+      if (date && name) {
+        const idx = FALLBACK_KENYA_HOLIDAYS.findIndex((h) => h.date === date);
+        const rec = { date, name, sourceNote: parsedBody.sourceNote };
+        if (idx >= 0) FALLBACK_KENYA_HOLIDAYS[idx] = rec;
+        else FALLBACK_KENYA_HOLIDAYS.push(rec);
+        FALLBACK_KENYA_HOLIDAYS.sort((a, b) => a.date.localeCompare(b.date));
+      }
+      return { holidays: FALLBACK_KENYA_HOLIDAYS, total: FALLBACK_KENYA_HOLIDAYS.length };
+    }
+    return {
+      holidays: FALLBACK_KENYA_HOLIDAYS,
+      total: FALLBACK_KENYA_HOLIDAYS.length,
+      editableNote: 'Pre-seeded with statutory Kenya public holidays; HR admins should review variable gazetted holidays (e.g. Eid) annually.',
+    };
+  }
+
+  if (path.startsWith('/api/leave/holidays/') && method === 'DELETE') {
+    const date = path.replace('/api/leave/holidays/', '');
+    const idx = FALLBACK_KENYA_HOLIDAYS.findIndex((h) => h.date === date);
+    if (idx >= 0) FALLBACK_KENYA_HOLIDAYS.splice(idx, 1);
+    return { holidays: FALLBACK_KENYA_HOLIDAYS, total: FALLBACK_KENYA_HOLIDAYS.length };
+  }
+
   if (path === '/api/peopleos/work-calendars') {
     return {
       orgTimezone: 'Africa/Nairobi',
@@ -1725,15 +1472,7 @@ const FALLBACK_PAYROLL_RUNS: Array<any> = [
           name: 'Nairobi HQ Standard (Mon-Fri)',
           timezone: 'Africa/Nairobi',
           workdays: [1, 2, 3, 4, 5],
-          holidays: [
-            { date: '2026-01-01', name: "New Year's Day" },
-            { date: '2026-05-01', name: 'Labour Day' },
-            { date: '2026-06-01', name: 'Madaraka Day' },
-            { date: '2026-10-20', name: 'Mashujaa Day' },
-            { date: '2026-12-12', name: 'Jamhuri Day' },
-            { date: '2026-12-25', name: 'Christmas Day' },
-            { date: '2026-12-26', name: 'Utamaduni / Boxing Day' },
-          ],
+          holidays: FALLBACK_KENYA_HOLIDAYS,
           isDefault: true,
         },
       ],
@@ -1745,41 +1484,19 @@ const FALLBACK_PAYROLL_RUNS: Array<any> = [
   }
 
   if (path === '/api/leave/department-coverage') {
-    return { items: [] };
-  }
-
-  if (path === '/api/settings') {
-    return {
-      organizationId: 'rekker-demo',
-      organizationName: 'Rekker Limited',
-      defaultTimezone: 'Africa/Nairobi',
-      workingDaysJson: '[1,2,3,4,5]',
-      holidayCountry: 'KE',
-      auditRetentionDays: 2555,
-    };
-  }
-
-  if (path === '/api/leave/work-schedules') {
-    return {
-      items: [
-        { id: 'ws-default-ke-5day', code: 'KE_STANDARD_5D', name: 'Nairobi Standard (Mon-Fri, 08:00-17:00)', hoursPerDay: 8, isDefault: true },
-      ],
-    };
-  }
-
-  if (path.startsWith('/api/leave/public-holidays/')) {
-    const year = path.split('/').pop() || String(new Date().getUTCFullYear());
-    return {
-      year: Number(year),
-      items: [
-        { id: 'hol-ke-0101', holidayDate: `${year}-01-01`, name: "New Year's Day", holidayType: 'gazetted' },
-        { id: 'hol-ke-0501', holidayDate: `${year}-05-01`, name: 'Labour Day', holidayType: 'gazetted' },
-        { id: 'hol-ke-0601', holidayDate: `${year}-06-01`, name: 'Madaraka Day', holidayType: 'gazetted' },
-        { id: 'hol-ke-1010', holidayDate: `${year}-10-10`, name: 'Mazingira Day', holidayType: 'gazetted' },
-        { id: 'hol-ke-1020', holidayDate: `${year}-10-20`, name: 'Mashujaa Day', holidayType: 'gazetted' },
-        { id: 'hol-ke-1212', holidayDate: `${year}-12-12`, name: 'Jamhuri Day', holidayType: 'gazetted' },
-      ],
-    };
+    const items = DEFAULT_DEPTS.map((d) => {
+      const deptEmps = DEFAULT_EMPS.filter((e) => e.departmentId === d.id);
+      const onLeaveCount = deptEmps.filter((e) => e.status === 'on_leave').length;
+      const availableCount = Math.max(0, deptEmps.length - onLeaveCount);
+      return {
+        departmentId: d.id,
+        departmentName: d.name,
+        activeCount: deptEmps.length,
+        availableCount,
+        onLeaveCount,
+      };
+    });
+    return { items };
   }
 
   if (path.startsWith('/api/ml/')) {

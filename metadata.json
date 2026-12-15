@@ -1,0 +1,8 @@
+{
+  "name": "Remix Rekker PeopleOS",
+  "description": "Enterprise HR, Kenyan payroll \u0026 statutory compliance, workforce ERP, and AI operations hub for Rekker Limited.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
