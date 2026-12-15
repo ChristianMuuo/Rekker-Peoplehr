@@ -234,10 +234,15 @@ export async function ensureMembership(
                         ? PEOPLEOS_ROLES.hrManager
                         : PEOPLEOS_ROLES.hrAdmin);
 
+  const demoEmployeeIdHeader = req.headers["x-peopleos-employee-id"];
   const demoEmployeeId =
-    simulatedRole === PEOPLEOS_ROLES.employee
-      ? "10000000-0000-4000-8000-000000000002"
-      : simulatedRole === PEOPLEOS_ROLES.departmentManager ||
+    demoPermitted &&
+    typeof demoEmployeeIdHeader === "string" &&
+    demoEmployeeIdHeader.trim()
+      ? demoEmployeeIdHeader.trim()
+      : simulatedRole === PEOPLEOS_ROLES.employee
+        ? "10000000-0000-4000-8000-000000000002"
+        : simulatedRole === PEOPLEOS_ROLES.departmentManager ||
           simulatedRole === PEOPLEOS_ROLES.productionSupervisor
         ? "10000000-0000-4000-8000-000000000001"
         : "10000000-0000-4000-8000-000000000007";

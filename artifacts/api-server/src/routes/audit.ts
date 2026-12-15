@@ -11,6 +11,7 @@ import {
   verifyAuditChain,
 } from "../lib/auditService";
 import { PERMISSIONS } from "../lib/authorization";
+import { serializeSafeCsv } from "../services/rfc4180Csv";
 import {
   MODULE_PERMISSION_MATRIX,
   requirePermission,
@@ -67,6 +68,35 @@ router.get("/audit-events", async (req, res): Promise<void> => {
       })),
     ),
   );
+});
+
+router.get("/audit-events/export.csv", async (req, res): Promise<void> => {
+  const membership = await requireRoles(req, res, auditRoles);
+  if (!membership) return;
+
+  const rows = !process.env.DATABASE_URL
+    ? listDemoAuditEvents(membership.organizationId, 500)
+    : (
+        await db
+          .select()
+          .from(auditEventsTable)
+          .where(eq(auditEventsTable.organizationId, membership.organizationId))
+          .orderBy(desc(auditEventsTable.occurredAt))
+          .limit(500)
+      ).map((event) => ({
+        id: event.id,
+        occurredAt: event.occurredAt.toISOString(),
+        actor: event.actor,
+        action: event.action,
+        targetType: event.targetType,
+        targetId: event.targetId,
+        summary: event.summary,
+      }));
+
+  const headers = ["id", "occurredAt", "actor", "action", "targetType", "targetId", "summary"];
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", 'attachment; filename="rekker-audit-log.csv"');
+  res.send(serializeSafeCsv(headers, rows));
 });
 
 router.get("/admin/audit/verify", async (req, res): Promise<void> => {
