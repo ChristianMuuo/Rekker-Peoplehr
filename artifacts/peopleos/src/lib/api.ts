@@ -18,6 +18,12 @@ export async function apiPatch<T = any>(path: string, body: unknown = {}): Promi
   });
 }
 
+export async function apiDelete<T = any>(path: string): Promise<T> {
+  return customFetch<T>(path, {
+    method: "DELETE",
+  });
+}
+
 export async function apiGetText(path: string): Promise<string> {
   return customFetch<string>(path, {
     method: "GET",

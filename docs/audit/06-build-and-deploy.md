@@ -56,3 +56,9 @@ Vercel deployment at `rekker-peoplehr-g3lh.vercel.app` was showing:
 | `VITE_API_BASE_URL` | Optional | Remote backend URL when frontend is hosted separately |
 | `OPENAI_API_KEY` | Optional | Required for multi-agent LLM reasoning |
 | `MPESA_CONSUMER_KEY` | Optional | Safaricom Daraja B2C credentials |
+| `PEOPLEOS_PORT` | Optional | Explicit API server port override (defaults to `3000` in unified dev) |
+| `PEOPLEOS_BLIND_INDEX_KEY` | Recommended in Prod | Dedicated HMAC-SHA256 secret for deterministic PIN/ID lookups |
+| `BIOMETRIC_SYNC_SECRET` | Optional | Webhook shared secret for factory/warehouse biometric devices |
+| `KRA_ETIMS_API_KEY` | Optional | Future KRA eTIMS advisory integration key (`Awaiting credentials`) |
+| `KRA_ETIMS_DEVICE_SERIAL` | Optional | Registered KRA eTIMS device serial identifier |
+

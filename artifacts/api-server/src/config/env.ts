@@ -42,13 +42,26 @@ export function parseAllowedOrigins(raw: string | undefined, isProduction: boole
       );
       return { origins: [], errors };
     }
+    const devOrigins = [
+      "http://localhost:3000",
+      "http://127.0.0.1:3000",
+      "http://localhost:5173",
+      "http://127.0.0.1:5173",
+      "http://localhost:5000",
+      "http://127.0.0.1:5000",
+    ];
+    if (process.env.APP_URL) {
+      try {
+        const parsed = new URL(process.env.APP_URL);
+        if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+          devOrigins.push(`${parsed.protocol}//${parsed.host}`);
+        }
+      } catch {
+        // ignore invalid APP_URL
+      }
+    }
     return {
-      origins: [
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:5000",
-        "http://127.0.0.1:5000",
-      ],
+      origins: devOrigins,
       errors,
     };
   }

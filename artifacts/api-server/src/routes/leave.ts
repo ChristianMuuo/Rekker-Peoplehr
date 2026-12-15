@@ -1,5 +1,4 @@
 import crypto from "node:crypto";
-import { demoDate, demoDateTime } from "../lib/demoDateOffset";
 import { and, eq, gte, inArray, lte } from "drizzle-orm";
 import { Router, type IRouter } from "express";
 import {
@@ -28,16 +27,22 @@ import {
   leaveRequestsTable,
 } from "@workspace/db";
 import { recordAuditEvent } from "../lib/auditService";
-import { adviseOnLeaveRequest, type LeaveRecommendation } from "../lib/leaveAdvisor";
+import { PERMISSIONS } from "../lib/authorization";
+import { findActiveDelegatorForDelegate } from "../services/delegationService";
 import { DEMO_DEPARTMENTS_LIST, DEMO_EMPLOYEES_LIST } from "./peopleos";
 import {
+  computeLeaveBreakdown,
   countCalendarWorkingDays,
+  deleteOrgHoliday,
+  listOrgHolidays,
   resolveEffectiveWorkCalendar,
+  upsertOrgHoliday,
 } from "../services/workCalendarService";
 import {
   ensureMembership,
   getPeopleOsOrganization,
   PEOPLEOS_ROLES,
+  requirePermission,
   requireRoles,
 } from "../middlewares/peopleosAccess";
 
@@ -53,71 +58,9 @@ export interface DemoLeavePolicyItem {
   active: boolean;
 }
 
-// Kenya statutory leave types pre-populated as defaults.
-// NEEDS_LEGAL_REVIEW: verify exact entitlements against Employment Act 2007 and any amendments.
-export const DEMO_LEAVE_POLICIES: DemoLeavePolicyItem[] = [
-  {
-    id: "policy-annual",
-    organizationId: "rekker-demo",
-    code: "annual",
-    name: "Annual Leave",
-    // Employment Act 2007 s.28: 21 working days after 12 months continuous service
-    entitlementDays: 21,
-    accrualMethod: "monthly",
-    active: true,
-  },
-  {
-    id: "policy-sick",
-    organizationId: "rekker-demo",
-    code: "sick",
-    name: "Sick Leave",
-    // Employment Act 2007 s.30: 7 days full pay + 7 days half pay per 12-month period
-    // NEEDS_LEGAL_REVIEW: half-pay period handling
-    entitlementDays: 14,
-    accrualMethod: "annual",
-    active: true,
-  },
-  {
-    id: "policy-maternity",
-    organizationId: "rekker-demo",
-    code: "maternity",
-    name: "Maternity Leave",
-    // Employment Act 2007 s.29: 3 months full pay
-    entitlementDays: 90,
-    accrualMethod: "annual",
-    active: true,
-  },
-  {
-    id: "policy-paternity",
-    organizationId: "rekker-demo",
-    code: "paternity",
-    name: "Paternity Leave",
-    // Employment Act 2007 s.29(8): 2 weeks full pay
-    // NEEDS_LEGAL_REVIEW: "2 weeks" = 14 calendar days (employee-protective interpretation)
-    entitlementDays: 14,
-    accrualMethod: "annual",
-    active: true,
-  },
-  {
-    id: "policy-compassionate",
-    organizationId: "rekker-demo",
-    code: "compassionate",
-    name: "Compassionate Leave",
-    entitlementDays: 3,
-    accrualMethod: "annual",
-    active: true,
-  },
-  {
-    id: "policy-unpaid",
-    organizationId: "rekker-demo",
-    code: "unpaid",
-    name: "Unpaid Leave",
-    entitlementDays: 30,
-    accrualMethod: "annual",
-    active: true,
-  },
-];
-const approverRoles: readonly string[] = [
+// Per-organization leave policies start empty by design (never prefilled with statutory amounts).
+export const DEMO_LEAVE_POLICIES: DemoLeavePolicyItem[] = [];
+const approverRoles = [
   PEOPLEOS_ROLES.hrAdmin,
   PEOPLEOS_ROLES.hrManager,
   PEOPLEOS_ROLES.systemAdmin,
@@ -152,15 +95,15 @@ export const DEMO_LEAVE_STORE: DemoLeaveItem[] = [
     employeeId: "10000000-0000-4000-8000-000000000004",
     employeeName: "Wanjiku Kimani",
     leaveType: "annual",
-    startDate: new Date(demoDate(-45)),
-    endDate: new Date(demoDate(-33)),
+    startDate: new Date("2026-03-02"),
+    endDate: new Date("2026-03-13"),
     days: 10,
     reason: "Annual rest and family leave",
     status: "approved",
     approverId: "10000000-0000-4000-8000-000000000007",
     decisionComment: "Approved. Fleet coverage confirmed.",
-    submittedAt: new Date(demoDateTime(-60, "08:30:00")),
-    decidedAt: new Date(demoDateTime(-59, "10:00:00")),
+    submittedAt: new Date("2026-02-15T08:30:00Z"),
+    decidedAt: new Date("2026-02-16T10:00:00Z"),
     isDemo: true,
   },
   {
@@ -168,14 +111,14 @@ export const DEMO_LEAVE_STORE: DemoLeaveItem[] = [
     employeeId: "10000000-0000-4000-8000-000000000006",
     employeeName: "Brian Kiprotich",
     leaveType: "annual",
-    startDate: new Date(demoDate(5)),
-    endDate: new Date(demoDate(12)),
+    startDate: new Date("2026-03-20"),
+    endDate: new Date("2026-03-27"),
     days: 6,
     reason: "Professional certification exam study period",
     status: "pending",
     approverId: null,
     decisionComment: null,
-    submittedAt: new Date(demoDateTime(-3, "11:45:00")),
+    submittedAt: new Date("2026-03-01T11:45:00Z"),
     decidedAt: null,
     isDemo: true,
   },
@@ -183,18 +126,15 @@ export const DEMO_LEAVE_STORE: DemoLeaveItem[] = [
     id: "leave-003",
     employeeId: "10000000-0000-4000-8000-000000000002",
     employeeName: "Mwangi Kariuki",
-    // Employment Act 2007 s.29(8): paternity leave is 2 weeks (14 calendar days)
-    // NEEDS_LEGAL_REVIEW: confirm whether "2 weeks" means 14 calendar days or 10 working days.
-    // We use the more employee-protective interpretation: 14 calendar days.
-    leaveType: "paternity",
-    startDate: new Date(demoDate(14)),
-    endDate: new Date(demoDate(27)),
-    days: 14,
-    reason: "Paternity leave under Employment Act 2007 s.29(8) — 2 weeks full pay",
+    leaveType: "parental",
+    startDate: new Date("2026-04-06"),
+    endDate: new Date("2026-04-17"),
+    days: 10,
+    reason: "Paternity leave under Employment Act 2007",
     status: "pending",
     approverId: null,
     decisionComment: null,
-    submittedAt: new Date(demoDateTime(-2, "09:15:00")),
+    submittedAt: new Date("2026-03-04T09:15:00Z"),
     decidedAt: null,
     isDemo: true,
   },
@@ -336,14 +276,6 @@ router.get("/leave-requests", async (req, res): Promise<void> => {
   }
   const membership = await ensureMembership(req, res);
   if (!membership) return;
-  if (
-    membership.role === PEOPLEOS_ROLES.employee &&
-    query.data.employeeId &&
-    query.data.employeeId !== membership.employeeId
-  ) {
-    res.status(403).json({ error: "You cannot view leave requests for this employee." });
-    return;
-  }
   if (!process.env.DATABASE_URL) {
     let items = [...DEMO_LEAVE_STORE];
     if (membership.role === PEOPLEOS_ROLES.employee && membership.employeeId) {
@@ -462,13 +394,13 @@ router.get("/leave-policies", async (req, res): Promise<void> => {
 });
 
 router.post("/leave-policies", async (req, res): Promise<void> => {
-  const membership = await requireRoles(req, res, adminRoles);
-  if (!membership) return;
   const body = CreateLeavePolicyBody.safeParse(req.body);
   if (!body.success) {
     res.status(400).json({ error: body.error.message });
     return;
   }
+  const membership = await requireRoles(req, res, adminRoles);
+  if (!membership) return;
   const name = body.data.name.trim();
   const code = name
     .toLowerCase()
@@ -932,6 +864,262 @@ router.get("/leave-balances", async (req, res): Promise<void> => {
   res.json(ListLeaveBalancesResponse.parse(balances));
 });
 
+// GET /api/leave/holidays
+router.get("/leave/holidays", async (req, res): Promise<void> => {
+  const membership = await ensureMembership(req, res);
+  if (!membership) return;
+  const holidays = await listOrgHolidays(membership.organizationId);
+  res.json({
+    holidays,
+    total: holidays.length,
+    editableNote:
+      "Pre-seeded with statutory Kenya public holidays; HR admins should review variable gazetted holidays (e.g. Eid) annually.",
+  });
+});
+
+// POST /api/leave/holidays
+router.post("/leave/holidays", async (req, res): Promise<void> => {
+  const membership = await requirePermission(
+    req,
+    res,
+    PERMISSIONS.LEAVE_CONFIGURE_CALENDAR,
+  );
+  if (!membership) return;
+
+  try {
+    const updated = await upsertOrgHoliday({
+      organizationId: membership.organizationId,
+      actorUserId: membership.userId,
+      actorName: membership.role,
+      date: String(req.body?.date ?? ""),
+      name: String(req.body?.name ?? ""),
+      sourceNote:
+        typeof req.body?.sourceNote === "string"
+          ? req.body.sourceNote
+          : undefined,
+    });
+    res.status(201).json({ holidays: updated, total: updated.length });
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : "Failed to save public holiday.",
+    });
+  }
+});
+
+// DELETE /api/leave/holidays/:date
+router.delete("/leave/holidays/:date", async (req, res): Promise<void> => {
+  const membership = await requirePermission(
+    req,
+    res,
+    PERMISSIONS.LEAVE_CONFIGURE_CALENDAR,
+  );
+  if (!membership) return;
+
+  const updated = await deleteOrgHoliday({
+    organizationId: membership.organizationId,
+    actorUserId: membership.userId,
+    actorName: membership.role,
+    date: String(req.params.date ?? ""),
+  });
+  if (!updated) {
+    res.status(404).json({ error: "Holiday date not found." });
+    return;
+  }
+  res.json({ holidays: updated, total: updated.length });
+});
+
+// POST /api/leave/requests/preview — Computes working days excluding holidays/weekends & team overlap warnings without persisting
+router.post("/leave/requests/preview", async (req, res): Promise<void> => {
+  const membership = await ensureMembership(req, res);
+  if (!membership) return;
+
+  const employeeId = String(
+    req.body?.employeeId ?? membership.employeeId ?? "",
+  ).trim();
+  const leaveType = String(req.body?.leaveType ?? "annual").trim();
+  const startDate = String(req.body?.startDate ?? "").slice(0, 10);
+  const endDate = String(req.body?.endDate ?? "").slice(0, 10);
+  const rawHalfDay = req.body?.halfDay;
+  const halfDay: "none" | "am" | "pm" =
+    rawHalfDay === "am" || rawHalfDay === "pm" ? rawHalfDay : "none";
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(startDate) || !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
+    res.status(400).json({ error: "Valid YYYY-MM-DD startDate and endDate are required." });
+    return;
+  }
+  if (endDate < startDate) {
+    res.status(400).json({ error: "End date must be on or after the start date." });
+    return;
+  }
+
+  const effectiveCalendar = await resolveEffectiveWorkCalendar(
+    membership.organizationId,
+  );
+  const breakdown = computeLeaveBreakdown({
+    startDate,
+    endDate,
+    halfDay,
+    calendar: effectiveCalendar,
+  });
+
+  // Lookup target employee + balance + team conflicts
+  const targetEmployee = !process.env.DATABASE_URL
+    ? DEMO_EMPLOYEES_LIST.find((e) => e.id === employeeId) ?? null
+    : (
+        await db
+          .select()
+          .from(employeesTable)
+          .where(
+            and(
+              eq(employeesTable.id, employeeId),
+              eq(employeesTable.organizationId, membership.organizationId),
+            ),
+          )
+          .limit(1)
+      )[0] ?? null;
+
+  const sameDeptEmployees = !process.env.DATABASE_URL
+    ? targetEmployee
+      ? DEMO_EMPLOYEES_LIST.filter(
+          (e) =>
+            e.departmentId === targetEmployee.departmentId &&
+            e.id !== targetEmployee.id &&
+            e.status !== "former",
+        )
+      : []
+    : targetEmployee
+      ? await db
+          .select()
+          .from(employeesTable)
+          .where(
+            and(
+              eq(employeesTable.organizationId, membership.organizationId),
+              eq(employeesTable.departmentId, targetEmployee.departmentId),
+            ),
+          )
+      : [];
+
+  const sameDeptIds = new Set(sameDeptEmployees.map((e) => e.id));
+  const orgRequests = !process.env.DATABASE_URL
+    ? DEMO_LEAVE_STORE
+    : await db
+        .select()
+        .from(leaveRequestsTable)
+        .where(eq(leaveRequestsTable.organizationId, membership.organizationId));
+
+  const overlapsSelf = orgRequests.some(
+    (r) =>
+      r.employeeId === employeeId &&
+      (r.status === "pending" || r.status === "approved") &&
+      dateOnly(r.startDate) <= endDate &&
+      dateOnly(r.endDate) >= startDate,
+  );
+
+  const departmentConflicts = orgRequests
+    .filter(
+      (r) =>
+        sameDeptIds.has(r.employeeId) &&
+        r.employeeId !== employeeId &&
+        (r.status === "pending" || r.status === "approved") &&
+        dateOnly(r.startDate) <= endDate &&
+        dateOnly(r.endDate) >= startDate,
+    )
+    .map((r) => {
+      const peer = sameDeptEmployees.find((e) => e.id === r.employeeId);
+      return {
+        employeeId: r.employeeId,
+        employeeName: peer ? `${peer.firstName} ${peer.lastName}` : "Teammate",
+        leaveType: r.leaveType,
+        startDate: dateOnly(r.startDate),
+        endDate: dateOnly(r.endDate),
+        status: r.status,
+      };
+    });
+
+  const deptHeadcount = sameDeptEmployees.filter((e) => e.id !== employeeId).length + (targetEmployee ? 1 : 0);
+  const projectedAway = departmentConflicts.length + (breakdown.effectiveWorkingDays > 0 ? 1 : 0);
+  const projectedCoveragePct =
+    deptHeadcount > 0
+      ? Math.max(0, Math.round(((deptHeadcount - projectedAway) / deptHeadcount) * 100))
+      : 100;
+
+  const year = Number(startDate.slice(0, 4));
+  const policy = !process.env.DATABASE_URL
+    ? DEMO_LEAVE_POLICIES.find(
+        (p) =>
+          p.organizationId === membership.organizationId &&
+          p.code === leaveType,
+      ) ?? null
+    : (
+        await db
+          .select()
+          .from(leavePoliciesTable)
+          .where(
+            and(
+              eq(leavePoliciesTable.organizationId, membership.organizationId),
+              eq(leavePoliciesTable.code, leaveType),
+            ),
+          )
+          .limit(1)
+      )[0] ?? null;
+
+  let balanceSummary: {
+    policyConfigured: boolean;
+    entitlementDays: number;
+    accruedDays: number;
+    usedAndPendingDays: number;
+    remainingBeforeRequest: number;
+    remainingAfterRequest: number;
+  } = {
+    policyConfigured: Boolean(policy),
+    entitlementDays: policy?.entitlementDays ?? 0,
+    accruedDays: 0,
+    usedAndPendingDays: 0,
+    remainingBeforeRequest: 0,
+    remainingAfterRequest: 0,
+  };
+
+  if (policy) {
+    const accrued = accruedDaysForYear(policy, year, new Date());
+    const usedOrPending = orgRequests
+      .filter(
+        (r) =>
+          r.employeeId === employeeId &&
+          r.leaveType === policy.code &&
+          (r.status === "pending" || r.status === "approved"),
+      )
+      .reduce(
+        (total, r) => total + businessDaysForYear(dateOnly(r.startDate), dateOnly(r.endDate), year),
+        0,
+      );
+    balanceSummary = {
+      policyConfigured: true,
+      entitlementDays: policy.entitlementDays,
+      accruedDays: accrued,
+      usedAndPendingDays: usedOrPending,
+      remainingBeforeRequest: accrued - usedOrPending,
+      remainingAfterRequest: accrued - usedOrPending - breakdown.effectiveWorkingDays,
+    };
+  }
+
+  res.json({
+    employeeId,
+    leaveType,
+    startDate,
+    endDate,
+    halfDay,
+    ...breakdown,
+    overlapsSelf,
+    departmentConflicts,
+    projectedCoveragePct,
+    minimumCoverWarning:
+      projectedCoveragePct < 70 || departmentConflicts.length > 0
+        ? `Team coverage drops to ${projectedCoveragePct}% with ${departmentConflicts.length} overlapping department request(s).`
+        : null,
+    balanceSummary,
+  });
+});
+
 router.post("/leave-requests", async (req, res): Promise<void> => {
   const body = CreateLeaveRequestBody.safeParse(req.body);
   if (!body.success) {
@@ -952,6 +1140,10 @@ router.post("/leave-requests", async (req, res): Promise<void> => {
     res.status(400).json({ error: "End date must be on or after the start date." });
     return;
   }
+  const rawHalfDay = req.body?.halfDay;
+  const halfDay: "none" | "am" | "pm" =
+    rawHalfDay === "am" || rawHalfDay === "pm" ? rawHalfDay : "none";
+
   const effectiveCalendar = await resolveEffectiveWorkCalendar(
     membership.organizationId,
   );
@@ -960,8 +1152,17 @@ router.post("/leave-requests", async (req, res): Promise<void> => {
     endDate,
     effectiveCalendar,
   );
-  const days = calendarDaysResult.workingDays;
-  if (days < 1) {
+  const breakdown = computeLeaveBreakdown({
+    startDate,
+    endDate,
+    halfDay,
+    calendar: effectiveCalendar,
+  });
+  const days = Math.max(
+    calendarDaysResult.workingDays > 0 ? 1 : 0,
+    Math.ceil(breakdown.effectiveWorkingDays),
+  );
+  if (breakdown.effectiveWorkingDays <= 0) {
     res.status(400).json({
       error:
         "Choose at least one working day (excluding configured rest days and public holidays).",
@@ -1323,84 +1524,31 @@ router.post(
         res.status(409).json({ error: "This request has already been decided." });
         return;
       }
-      if (membership.employeeId && target.employeeId === membership.employeeId) {
-        res.status(403).json({ error: "You cannot approve a leave request you submitted." });
-        return;
-      }
-      const nextStatus = body.data.decision === "approve" ? "approved" : "rejected";
-      // Validate balance atomically before committing approval
-      if (nextStatus === "approved") {
-        const policy = DEMO_LEAVE_POLICIES.find(
-          (p) =>
-            p.organizationId === membership.organizationId &&
-            p.code === target.leaveType &&
-            p.active,
-        );
-        if (policy && policy.code !== "unpaid") {
-          const year = Number(dateOnly(target.startDate).slice(0, 4));
-          const asOf = new Date(
-            Math.max(new Date(`${dateOnly(target.startDate)}T00:00:00.000Z`).getTime(), Date.now()),
-          );
-          const accrued = accruedDaysForYear(policy, year, asOf);
-          const alreadyUsedOrPending = DEMO_LEAVE_STORE.filter(
-            (r) =>
-              r.id !== target.id &&
-              r.employeeId === target.employeeId &&
-              r.leaveType === policy.code &&
-              (r.status === "approved" || r.status === "pending"),
-          ).reduce(
-            (sum, r) =>
-              sum + businessDaysForYear(dateOnly(r.startDate), dateOnly(r.endDate), year),
-            0,
-          );
-          const requestedForYear = businessDaysForYear(
-            dateOnly(target.startDate),
-            dateOnly(target.endDate),
-            year,
-          );
-          if (alreadyUsedOrPending + requestedForYear > accrued) {
-            res.status(409).json({
-              error: `Cannot approve: insufficient ${policy.name} balance (${accrued - alreadyUsedOrPending} day(s) available, ${requestedForYear} requested).`,
-            });
-            return;
-          }
-        }
-      }
-
-      const prevState = {
-        status: target.status,
-        decisionComment: target.decisionComment,
-        decidedAt: target.decidedAt,
-        approverId: target.approverId,
-      };
-      target.status = nextStatus;
+      const demoTargetEmp = DEMO_EMPLOYEES_LIST.find(
+        (e) => e.id === target.employeeId,
+      );
+      const delegation = findActiveDelegatorForDelegate(
+        membership.organizationId,
+        membership.userId,
+        demoTargetEmp?.managerId,
+      );
+      target.status = body.data.decision === "approve" ? "approved" : "rejected";
       target.decisionComment = body.data.comment ?? null;
       target.decidedAt = new Date();
       target.approverId = membership.userId;
-      try {
-        await recordAuditEvent({
-          organizationId: membership.organizationId,
-          actorUserId: membership.userId,
-          actor: membership.role,
-          action: nextStatus === "approved" ? "leave_request_approved" : "leave_request_rejected",
-          targetType: "leave_request",
-          targetId: target.id,
-          summary:
-            nextStatus === "approved"
-              ? `Approved ${target.days} day(s) of ${target.leaveType} leave for ${target.employeeName}; balance deducted.`
-              : `Declined ${target.leaveType} leave request for ${target.employeeName}; no balance deducted.`,
-          correlationId: req.correlationId,
-          critical: true,
-          isDemo: true,
-        });
-      } catch (err) {
-        // Roll back in-memory state cleanly if critical audit persistence fails
-        target.status = prevState.status;
-        target.decisionComment = prevState.decisionComment;
-        target.decidedAt = prevState.decidedAt;
-        target.approverId = prevState.approverId;
-        throw err;
-      }
+      await recordAuditEvent({
+        organizationId: membership.organizationId,
+        actorUserId: membership.userId,
+        actor: membership.role,
+        onBehalfOf: delegation?.delegatorUserId ?? null,
+        action: target.status === "approved" ? "leave_request_approved" : "leave_request_rejected",
+        targetType: "leave_request",
+        targetId: target.id,
+        summary: `Leave request for ${target.employeeName} was ${target.status}${delegation ? ` (on behalf of ${delegation.delegatorName})` : ""}.`,
+        correlationId: req.correlationId,
+        critical: true,
+        isDemo: true,
+      });
       res.json(DecideLeaveRequestResponse.parse(target));
       return;
     }
@@ -1422,14 +1570,26 @@ router.post(
       res.status(409).json({ error: "This request has already been decided." });
       return;
     }
+    const [empForDelegation] = await db
+      .select({ managerId: employeesTable.managerId })
+      .from(employeesTable)
+      .where(eq(employeesTable.id, request.employeeId))
+      .limit(1);
+    const activeDelegation = findActiveDelegatorForDelegate(
+      membership.organizationId,
+      membership.userId,
+      empForDelegation?.managerId,
+    );
+    const canManageDirect = await canManageRequest(
+      membership.organizationId,
+      membership.employeeId ?? "",
+      membership.role,
+      request.employeeId,
+    );
     if (
       membership.role === PEOPLEOS_ROLES.departmentManager &&
-      !(await canManageRequest(
-        membership.organizationId,
-        membership.employeeId ?? "",
-        membership.role,
-        request.employeeId,
-      ))
+      !canManageDirect &&
+      !activeDelegation
     ) {
       res.status(403).json({ error: "You cannot approve leave for this employee." });
       return;
@@ -1440,48 +1600,6 @@ router.post(
     }
     const status = body.data.decision === "approve" ? "approved" : "rejected";
     const updated = await db.transaction(async (tx) => {
-      if (status === "approved") {
-        const [policy] = await tx
-          .select()
-          .from(leavePoliciesTable)
-          .where(
-            and(
-              eq(leavePoliciesTable.organizationId, membership.organizationId),
-              eq(leavePoliciesTable.code, request.leaveType),
-              eq(leavePoliciesTable.active, true),
-            ),
-          )
-          .limit(1);
-        if (policy && policy.code !== "unpaid") {
-          const year = Number(dateOnly(request.startDate).slice(0, 4));
-          const asOf = new Date(
-            Math.max(new Date(`${dateOnly(request.startDate)}T00:00:00.000Z`).getTime(), Date.now()),
-          );
-          const accrued = accruedDaysForYear(policy, year, asOf);
-          const existing = await tx
-            .select({
-              id: leaveRequestsTable.id,
-              startDate: leaveRequestsTable.startDate,
-              endDate: leaveRequestsTable.endDate,
-            })
-            .from(leaveRequestsTable)
-            .where(
-              and(
-                eq(leaveRequestsTable.organizationId, membership.organizationId),
-                eq(leaveRequestsTable.employeeId, request.employeeId),
-                eq(leaveRequestsTable.leaveType, policy.code),
-                inArray(leaveRequestsTable.status, ["approved", "pending"]),
-              ),
-            );
-          const reservedExceptThis = existing
-            .filter((r) => r.id !== request.id)
-            .reduce((sum, r) => sum + businessDaysForYear(r.startDate, r.endDate, year), 0);
-          const requestedForYear = businessDaysForYear(request.startDate, request.endDate, year);
-          if (reservedExceptThis + requestedForYear > accrued) {
-            return "insufficient_balance" as const;
-          }
-        }
-      }
       const [result] = await tx
         .update(leaveRequestsTable)
         .set({
@@ -1499,25 +1617,22 @@ router.post(
         )
         .returning();
       if (!result) return null;
-      await tx.insert(auditEventsTable).values({
+      await recordAuditEvent({
         organizationId: membership.organizationId,
         actorUserId: membership.userId,
         actor: membership.role,
+        onBehalfOf: activeDelegation?.delegatorUserId ?? null,
         action: status === "approved" ? "leave_request_approved" : "leave_request_rejected",
         targetType: "leave_request",
         targetId: request.id,
-        summary:
-          status === "approved"
-            ? `Approved ${request.days} day(s) of ${request.leaveType} leave; balance deducted.`
-            : `Declined ${request.leaveType} leave request; no balance deducted.`,
+        summary: `A leave request was ${status}${activeDelegation ? ` (on behalf of ${activeDelegation.delegatorName})` : ""}.`,
+        correlationId: req.correlationId,
+        critical: true,
         isDemo: request.isDemo,
+        tx,
       });
       return result;
     });
-    if (updated === "insufficient_balance") {
-      res.status(409).json({ error: "Insufficient leave balance to approve this request." });
-      return;
-    }
     if (!updated) {
       res.status(409).json({ error: "This request has already been decided." });
       return;
@@ -1596,619 +1711,6 @@ router.get("/leave/department-coverage", async (req, res): Promise<void> => {
     startDate,
     endDate,
     departments,
-    items: departments,
-  });
-});
-
-// ─── Workstream: Team Availability & Role-Aware Leave Calendar ────────────────
-
-router.get(["/leave/calendar", "/leave-calendar"], async (req, res): Promise<void> => {
-  const membership = await ensureMembership(req, res);
-  if (!membership) return;
-
-  const nowIso = new Date().toISOString().slice(0, 10);
-  const month =
-    typeof req.query.month === "string" && /^\d{4}-\d{2}$/.test(req.query.month)
-      ? req.query.month
-      : nowIso.slice(0, 7);
-
-  const startDate =
-    typeof req.query.startDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(req.query.startDate)
-      ? req.query.startDate
-      : `${month}-01`;
-
-  const endDate =
-    typeof req.query.endDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(req.query.endDate)
-      ? req.query.endDate
-      : (() => {
-          const [y, m] = month.split("-").map(Number);
-          const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
-          return `${month}-${String(lastDay).padStart(2, "0")}`;
-        })();
-
-  const departmentFilter =
-    typeof req.query.departmentId === "string" && req.query.departmentId.trim()
-      ? req.query.departmentId.trim()
-      : undefined;
-
-  // Retrieve effective work calendar and holidays
-  const effectiveCalendar = await resolveEffectiveWorkCalendar(membership.organizationId);
-  const holidays = (effectiveCalendar.holidays ?? []).filter(
-    (h) => h.date >= startDate && h.date <= endDate,
-  );
-
-  const employees = process.env.DATABASE_URL
-    ? await db
-        .select()
-        .from(employeesTable)
-        .where(eq(employeesTable.organizationId, membership.organizationId))
-    : DEMO_EMPLOYEES_LIST;
-
-  const empMap = new Map(employees.map((e) => [e.id, e]));
-  const deptMap = new Map(DEMO_DEPARTMENTS_LIST.map((d) => [d.id, d]));
-
-  const policies = process.env.DATABASE_URL
-    ? await db
-        .select()
-        .from(leavePoliciesTable)
-        .where(eq(leavePoliciesTable.organizationId, membership.organizationId))
-    : DEMO_LEAVE_POLICIES;
-  const policyNameMap = new Map(policies.map((p) => [p.code, p.name]));
-
-  // Retrieve leave requests overlapping the window
-  const leaveRows = process.env.DATABASE_URL
-    ? await db
-        .select()
-        .from(leaveRequestsTable)
-        .where(
-          and(
-            eq(leaveRequestsTable.organizationId, membership.organizationId),
-            inArray(leaveRequestsTable.status, ["approved", "pending"]),
-            lte(leaveRequestsTable.startDate, endDate),
-            gte(leaveRequestsTable.endDate, startDate),
-          ),
-        )
-    : DEMO_LEAVE_STORE.filter(
-        (r) =>
-          (r.status === "approved" || r.status === "pending") &&
-          dateOnly(r.startDate) <= endDate &&
-          dateOnly(r.endDate) >= startDate,
-      );
-
-  // Role resolution for Privacy & Kenya ODPC Compliance:
-  // - HR/Admin sees full details (actual policy, reason, approver)
-  // - Managers see actual policy unless Sick / Compassionate (redacted to 'Leave' and reason hidden)
-  // - Peers/Employees see 'Away' without policy type or reason (unless it is their own leave)
-  const isHrOrAdmin = [
-    PEOPLEOS_ROLES.hrAdmin,
-    PEOPLEOS_ROLES.hrDirector,
-    PEOPLEOS_ROLES.hrManager,
-    PEOPLEOS_ROLES.systemAdmin,
-  ].includes(membership.role as any);
-
-  const isManager = [
-    PEOPLEOS_ROLES.departmentManager,
-    PEOPLEOS_ROLES.productionSupervisor,
-    PEOPLEOS_ROLES.warehouseSupervisor,
-    PEOPLEOS_ROLES.salesManager,
-  ].includes(membership.role as any);
-
-  const callerEmp = membership.employeeId ? empMap.get(membership.employeeId) : null;
-  const callerDeptId = callerEmp?.departmentId ?? null;
-
-  const entries: Array<{
-    id: string;
-    employeeId: string;
-    employeeName: string;
-    departmentId: string | null;
-    departmentName: string;
-    startDate: string;
-    endDate: string;
-    days: number;
-    status: "approved" | "pending";
-    displayType: string;
-    reason: string | null;
-    isOwn: boolean;
-  }> = [];
-
-  for (const row of leaveRows) {
-    const emp = empMap.get(row.employeeId);
-    if (departmentFilter && emp?.departmentId !== departmentFilter) {
-      continue;
-    }
-
-    const isOwn = Boolean(membership.employeeId && row.employeeId === membership.employeeId);
-    const rawType = row.leaveType;
-    const policyName =
-      policyNameMap.get(rawType) ??
-      (rawType.charAt(0).toUpperCase() + rawType.slice(1) + " Leave");
-
-    const isSensitive =
-      /sick|compassionate|medical|bereavement/i.test(rawType) ||
-      /sick|compassionate|medical|bereavement/i.test(policyName);
-
-    let displayType: string;
-    let reason: string | null = null;
-
-    if (isOwn || isHrOrAdmin) {
-      displayType = policyName;
-      reason = row.reason ?? null;
-    } else if (isManager) {
-      const inDept = callerDeptId && emp?.departmentId === callerDeptId;
-      if (inDept) {
-        if (isSensitive) {
-          displayType = "Leave"; // Redacted for medical privacy
-          reason = null;
-        } else {
-          displayType = policyName;
-          reason = row.reason ?? null;
-        }
-      } else {
-        displayType = "Away";
-        reason = null;
-      }
-    } else {
-      // Regular employee / peer
-      displayType = "Away";
-      reason = null;
-    }
-
-    const dept = emp?.departmentId ? deptMap.get(emp.departmentId) : null;
-
-    const rowEmpName =
-      "employeeName" in row && typeof row.employeeName === "string"
-        ? row.employeeName
-        : "Employee";
-
-    entries.push({
-      id: row.id,
-      employeeId: row.employeeId,
-      employeeName: emp ? `${emp.firstName} ${emp.lastName}` : rowEmpName,
-      departmentId: emp?.departmentId ?? null,
-      departmentName: dept?.name ?? "General",
-      startDate: dateOnly(row.startDate),
-      endDate: dateOnly(row.endDate),
-      days: row.days,
-      status: row.status as "approved" | "pending",
-      displayType,
-      reason,
-      isOwn,
-    });
-  }
-
-  entries.sort((a, b) => a.startDate.localeCompare(b.startDate));
-
-  res.json({
-    period: {
-      month,
-      startDate,
-      endDate,
-    },
-    workCalendar: {
-      timezone: effectiveCalendar.timezone,
-      workdays: effectiveCalendar.workdays,
-      shiftStartTime: effectiveCalendar.shiftStartTime,
-      shiftEndTime: effectiveCalendar.shiftEndTime,
-    },
-    holidays,
-    entries,
-    summary: {
-      totalEmployeesOnLeave: new Set(entries.map((e) => e.employeeId)).size,
-      approvedCount: entries.filter((e) => e.status === "approved").length,
-      pendingCount: entries.filter((e) => e.status === "pending").length,
-      holidaysCount: holidays.length,
-    },
-    viewMode: isHrOrAdmin ? "hr" : isManager ? "manager" : "peer",
-  });
-});
-
-async function evaluateLeaveRecommendation(params: {
-  organizationId: string;
-  employeeId: string | null | undefined;
-  leaveTypeCode: string;
-  startDate: string;
-  endDate: string;
-  days: number;
-  excludeRequestId?: string;
-}): Promise<LeaveRecommendation> {
-  const year = Number(params.startDate.slice(0, 4)) || new Date().getUTCFullYear();
-  const asOf = new Date(
-    Math.max(new Date(`${params.startDate}T00:00:00.000Z`).getTime(), Date.now()),
-  );
-
-  if (!process.env.DATABASE_URL) {
-    const policy = DEMO_LEAVE_POLICIES.find(
-      (p) => p.organizationId === params.organizationId && p.code === params.leaveTypeCode,
-    );
-    const emp = params.employeeId
-      ? DEMO_EMPLOYEES_LIST.find((e) => e.id === params.employeeId)
-      : null;
-
-    const overlapping = DEMO_LEAVE_STORE.filter(
-      (r) =>
-        r.id !== params.excludeRequestId &&
-        (!params.employeeId || r.employeeId === params.employeeId) &&
-        (r.status === "approved" || r.status === "pending") &&
-        dateOnly(r.startDate) <= params.endDate &&
-        dateOnly(r.endDate) >= params.startDate,
-    );
-
-    const reservedDays = params.employeeId && policy
-      ? DEMO_LEAVE_STORE.filter(
-          (r) =>
-            r.id !== params.excludeRequestId &&
-            r.employeeId === params.employeeId &&
-            r.leaveType === policy.code &&
-            (r.status === "approved" || r.status === "pending"),
-        ).reduce(
-          (sum, r) => sum + businessDaysForYear(dateOnly(r.startDate), dateOnly(r.endDate), year),
-          0,
-        )
-      : 0;
-
-    const accruedDays = policy ? accruedDaysForYear(policy, year, asOf) : 0;
-    const deptEmps = emp
-      ? DEMO_EMPLOYEES_LIST.filter((e) => e.departmentId === emp.departmentId && e.status !== "former")
-      : [];
-    const deptIds = new Set(deptEmps.map((e) => e.id));
-    const deptAway = new Set(
-      DEMO_LEAVE_STORE.filter(
-        (r) =>
-          r.id !== params.excludeRequestId &&
-          r.employeeId !== params.employeeId &&
-          deptIds.has(r.employeeId) &&
-          (r.status === "approved" || r.status === "pending") &&
-          dateOnly(r.startDate) <= params.endDate &&
-          dateOnly(r.endDate) >= params.startDate,
-      ).map((r) => r.employeeId),
-    );
-
-    return adviseOnLeaveRequest({
-      leaveTypeCode: params.leaveTypeCode,
-      leaveTypeName: policy?.name ?? params.leaveTypeCode,
-      policyActive: Boolean(policy?.active),
-      requestedDays: params.days,
-      startDate: params.startDate,
-      endDate: params.endDate,
-      availableDays: accruedDays - reservedDays,
-      hasOverlap: overlapping.length > 0,
-      departmentTotalCount: deptEmps.length || 1,
-      departmentAbsentCount: deptAway.size,
-    });
-  }
-
-  const [policy] = await db
-    .select()
-    .from(leavePoliciesTable)
-    .where(
-      and(
-        eq(leavePoliciesTable.organizationId, params.organizationId),
-        eq(leavePoliciesTable.code, params.leaveTypeCode),
-      ),
-    )
-    .limit(1);
-
-  const employees = await db
-    .select({ id: employeesTable.id, departmentId: employeesTable.departmentId, status: employeesTable.status })
-    .from(employeesTable)
-    .where(eq(employeesTable.organizationId, params.organizationId));
-
-  const emp = params.employeeId ? employees.find((e) => e.id === params.employeeId) : null;
-  const activeLeaveRows = await db
-    .select()
-    .from(leaveRequestsTable)
-    .where(
-      and(
-        eq(leaveRequestsTable.organizationId, params.organizationId),
-        inArray(leaveRequestsTable.status, ["approved", "pending"]),
-      ),
-    );
-
-  const overlapping = activeLeaveRows.filter(
-    (r) =>
-      r.id !== params.excludeRequestId &&
-      (!params.employeeId || r.employeeId === params.employeeId) &&
-      dateOnly(r.startDate) <= params.endDate &&
-      dateOnly(r.endDate) >= params.startDate,
-  );
-
-  const reservedDays = params.employeeId && policy
-    ? activeLeaveRows
-        .filter(
-          (r) =>
-            r.id !== params.excludeRequestId &&
-            r.employeeId === params.employeeId &&
-            r.leaveType === policy.code,
-        )
-        .reduce(
-          (sum, r) => sum + businessDaysForYear(dateOnly(r.startDate), dateOnly(r.endDate), year),
-          0,
-        )
-    : 0;
-
-  const accruedDays = policy ? accruedDaysForYear(policy, year, asOf) : 0;
-  const deptEmps = emp
-    ? employees.filter((e) => e.departmentId === emp.departmentId && e.status !== "former")
-    : [];
-  const deptIds = new Set(deptEmps.map((e) => e.id));
-  const deptAway = new Set(
-    activeLeaveRows
-      .filter(
-        (r) =>
-          r.id !== params.excludeRequestId &&
-          r.employeeId !== params.employeeId &&
-          deptIds.has(r.employeeId) &&
-          dateOnly(r.startDate) <= params.endDate &&
-          dateOnly(r.endDate) >= params.startDate,
-      )
-      .map((r) => r.employeeId),
-  );
-
-  return adviseOnLeaveRequest({
-    leaveTypeCode: params.leaveTypeCode,
-    leaveTypeName: policy?.name ?? params.leaveTypeCode,
-    policyActive: Boolean(policy?.active),
-    requestedDays: params.days,
-    startDate: params.startDate,
-    endDate: params.endDate,
-    availableDays: accruedDays - reservedDays,
-    hasOverlap: overlapping.length > 0,
-    departmentTotalCount: deptEmps.length || 1,
-    departmentAbsentCount: deptAway.size,
-  });
-}
-
-router.post("/leave-requests/:requestId/recommend", async (req, res): Promise<void> => {
-  const membership = await ensureMembership(req, res);
-  if (!membership) return;
-  const requestId = String(req.params.requestId ?? "");
-
-  if (!process.env.DATABASE_URL) {
-    const target = DEMO_LEAVE_STORE.find((r) => r.id === requestId);
-    if (!target) {
-      res.status(404).json({ error: "Leave request not found." });
-      return;
-    }
-    if (
-      membership.role === PEOPLEOS_ROLES.employee &&
-      membership.employeeId &&
-      target.employeeId !== membership.employeeId
-    ) {
-      res.status(403).json({ error: "You cannot view recommendations for this leave request." });
-      return;
-    }
-    const recommendation = await evaluateLeaveRecommendation({
-      organizationId: membership.organizationId,
-      employeeId: target.employeeId,
-      leaveTypeCode: target.leaveType,
-      startDate: dateOnly(target.startDate),
-      endDate: dateOnly(target.endDate),
-      days: target.days,
-      excludeRequestId: target.id,
-    });
-    res.json({ requestId: target.id, status: target.status, recommendation });
-    return;
-  }
-
-  const [request] = await db
-    .select()
-    .from(leaveRequestsTable)
-    .where(
-      and(
-        eq(leaveRequestsTable.id, requestId),
-        eq(leaveRequestsTable.organizationId, membership.organizationId),
-      ),
-    )
-    .limit(1);
-  if (!request) {
-    res.status(404).json({ error: "Leave request not found." });
-    return;
-  }
-  if (
-    membership.role === PEOPLEOS_ROLES.employee &&
-    membership.employeeId &&
-    request.employeeId !== membership.employeeId
-  ) {
-    res.status(403).json({ error: "You cannot view recommendations for this leave request." });
-    return;
-  }
-  const recommendation = await evaluateLeaveRecommendation({
-    organizationId: membership.organizationId,
-    employeeId: request.employeeId,
-    leaveTypeCode: request.leaveType,
-    startDate: dateOnly(request.startDate),
-    endDate: dateOnly(request.endDate),
-    days: request.days,
-    excludeRequestId: request.id,
-  });
-  res.json({ requestId: request.id, status: request.status, recommendation });
-});
-
-router.post("/leave-requests/:requestId/cancel", async (req, res): Promise<void> => {
-  const membership = await ensureMembership(req, res);
-  if (!membership) return;
-  const requestId = String(req.params.requestId ?? "");
-  const isApprover = approverRoles.includes(membership.role);
-
-  if (!process.env.DATABASE_URL) {
-    const target = DEMO_LEAVE_STORE.find((r) => r.id === requestId);
-    if (!target) {
-      res.status(404).json({ error: "Leave request not found." });
-      return;
-    }
-    const isOwner = Boolean(membership.employeeId && target.employeeId === membership.employeeId);
-    if (!isOwner && !isApprover) {
-      res.status(403).json({ error: "You do not have permission to cancel this leave request." });
-      return;
-    }
-    if (target.status !== "pending" && target.status !== "approved") {
-      res.status(409).json({ error: `Cannot cancel a leave request with status '${target.status}'.` });
-      return;
-    }
-    const prevStatus = target.status;
-    target.status = "cancelled";
-    target.decidedAt = new Date();
-    try {
-      await recordAuditEvent({
-        organizationId: membership.organizationId,
-        actorUserId: membership.userId,
-        actor: membership.role,
-        action: "leave_request_cancelled",
-        targetType: "leave_request",
-        targetId: target.id,
-        summary: `Cancelled ${prevStatus} ${target.leaveType} leave request (${target.days} days) for ${target.employeeName}; balance reservation reversed.`,
-        correlationId: req.correlationId,
-        critical: true,
-        isDemo: true,
-      });
-    } catch (err) {
-      target.status = prevStatus;
-      throw err;
-    }
-    res.json(DecideLeaveRequestResponse.parse(target));
-    return;
-  }
-
-  const [request] = await db
-    .select()
-    .from(leaveRequestsTable)
-    .where(
-      and(
-        eq(leaveRequestsTable.id, requestId),
-        eq(leaveRequestsTable.organizationId, membership.organizationId),
-      ),
-    )
-    .limit(1);
-  if (!request) {
-    res.status(404).json({ error: "Leave request not found." });
-    return;
-  }
-  const isOwner =
-    request.createdByUserId === membership.userId ||
-    Boolean(membership.employeeId && request.employeeId === membership.employeeId);
-  if (!isOwner && !isApprover) {
-    res.status(403).json({ error: "You do not have permission to cancel this leave request." });
-    return;
-  }
-  if (request.status !== "pending" && request.status !== "approved") {
-    res.status(409).json({ error: `Cannot cancel a leave request with status '${request.status}'.` });
-    return;
-  }
-  const updated = await db.transaction(async (tx) => {
-    const [result] = await tx
-      .update(leaveRequestsTable)
-      .set({
-        status: "cancelled",
-        decidedAt: new Date(),
-      })
-      .where(
-        and(
-          eq(leaveRequestsTable.id, request.id),
-          eq(leaveRequestsTable.organizationId, membership.organizationId),
-        ),
-      )
-      .returning();
-    if (!result) return null;
-    await tx.insert(auditEventsTable).values({
-      organizationId: membership.organizationId,
-      actorUserId: membership.userId,
-      actor: membership.role,
-      action: "leave_request_cancelled",
-      targetType: "leave_request",
-      targetId: request.id,
-      summary: `Cancelled ${request.status} ${request.leaveType} leave request (${request.days} days); balance reversed.`,
-      isDemo: request.isDemo,
-    });
-    return result;
-  });
-  if (!updated) {
-    res.status(409).json({ error: "Leave request could not be cancelled." });
-    return;
-  }
-  const [response] = await serializeRequests(membership.organizationId, [updated]);
-  res.json(DecideLeaveRequestResponse.parse(response));
-});
-
-router.post("/leave/requests/preview", async (req, res): Promise<void> => {
-  const membership = await ensureMembership(req, res);
-  if (!membership) return;
-
-  const { leaveType, startDate, endDate, employeeId } = req.body ?? {};
-  if (
-    typeof leaveType !== "string" ||
-    typeof startDate !== "string" ||
-    typeof endDate !== "string" ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(startDate) ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(endDate)
-  ) {
-    res.status(400).json({
-      error: "leaveType, startDate, and endDate (YYYY-MM-DD) are required.",
-    });
-    return;
-  }
-
-  if (endDate < startDate) {
-    res.status(400).json({ error: "End date must be on or after start date." });
-    return;
-  }
-
-  const targetEmpId =
-    membership.role === PEOPLEOS_ROLES.employee && membership.employeeId
-      ? membership.employeeId
-      : typeof employeeId === "string" && employeeId
-        ? employeeId
-        : membership.employeeId;
-
-  const effectiveCalendar = await resolveEffectiveWorkCalendar(membership.organizationId);
-  const calendarDaysResult = countCalendarWorkingDays(startDate, endDate, effectiveCalendar);
-  const days = calendarDaysResult.workingDays;
-
-  const existingRows = process.env.DATABASE_URL
-    ? await db
-        .select()
-        .from(leaveRequestsTable)
-        .where(
-          and(
-            eq(leaveRequestsTable.organizationId, membership.organizationId),
-            targetEmpId ? eq(leaveRequestsTable.employeeId, targetEmpId) : undefined,
-            inArray(leaveRequestsTable.status, ["approved", "pending"]),
-            lte(leaveRequestsTable.startDate, endDate),
-            gte(leaveRequestsTable.endDate, startDate),
-          ),
-        )
-    : DEMO_LEAVE_STORE.filter(
-        (r) =>
-          (!targetEmpId || r.employeeId === targetEmpId) &&
-          (r.status === "approved" || r.status === "pending") &&
-          dateOnly(r.startDate) <= endDate &&
-          dateOnly(r.endDate) >= startDate,
-      );
-
-  const hasOverlap = existingRows.length > 0;
-  const holidaysInRange = (effectiveCalendar.holidays ?? []).filter(
-    (h) => h.date >= startDate && h.date <= endDate,
-  );
-  const recommendation = await evaluateLeaveRecommendation({
-    organizationId: membership.organizationId,
-    employeeId: targetEmpId,
-    leaveTypeCode: leaveType,
-    startDate,
-    endDate,
-    days,
-  });
-
-  res.json({
-    workingDays: days,
-    excludedHolidays: holidaysInRange,
-    excludedHolidayCount: calendarDaysResult.excludedHolidayCount,
-    hasOverlap,
-    overlappingRequests: existingRows.map((r) => ({
-      id: r.id,
-      startDate: dateOnly(r.startDate),
-      endDate: dateOnly(r.endDate),
-      status: r.status,
-    })),
-    recommendation,
   });
 });
 

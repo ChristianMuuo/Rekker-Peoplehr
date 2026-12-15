@@ -23,9 +23,6 @@ import {
 } from "./recruitment";
 import { DEMO_LIFECYCLE_TASKS } from "./onboarding";
 import { DEMO_ASSETS } from "./assets";
-import { DEMO_LEAVE_STORE } from "./leave";
-import { ATTENDANCE_RECORDS } from "./attendance";
-import { DEMO_EXPENSES } from "./expenses";
 import {
   applyEffectiveDatedAssignmentChange,
   getEmployeeCompletenessForOrg,
@@ -79,26 +76,7 @@ const managerAndHrRoles: readonly string[] = [
 ];
 const allEmployeeRoles: readonly string[] = Object.values(PEOPLEOS_ROLES);
 
-type AssignmentChangeType =
-  | "transfer"
-  | "promotion"
-  | "manager_change"
-  | "position_change"
-  | "status_change"
-  | "contract_renewal"
-  | "offboarding"
-  | "profile_update";
-
-type PositionTargetStatus =
-  | "draft"
-  | "pending_approval"
-  | "approved"
-  | "vacant"
-  | "occupied"
-  | "frozen"
-  | "abolished";
-
-const CHANGE_TYPES = new Set<string>([
+const CHANGE_TYPES = new Set([
   "transfer",
   "promotion",
   "manager_change",
@@ -108,7 +86,7 @@ const CHANGE_TYPES = new Set<string>([
   "offboarding",
   "profile_update",
 ]);
-const POSITION_STATUSES = new Set<string>([
+const POSITION_STATUSES = new Set([
   "draft",
   "pending_approval",
   "approved",
@@ -131,9 +109,6 @@ router.get("/peopleos/me", async (req, res): Promise<void> => {
     demoDepartments: DEMO_DEPARTMENTS_LIST,
     demoOnboardingTasks: DEMO_LIFECYCLE_TASKS,
     demoAssets: DEMO_ASSETS,
-    demoLeaves: DEMO_LEAVE_STORE,
-    demoAttendance: ATTENDANCE_RECORDS,
-    demoExpenses: DEMO_EXPENSES,
   });
   res.json(workspace);
 });
@@ -146,7 +121,6 @@ router.get("/peopleos/manager/workspace", async (req, res): Promise<void> => {
     membership,
     demoEmployees: DEMO_EMPLOYEES_LIST,
     demoDepartments: DEMO_DEPARTMENTS_LIST,
-    demoLeaves: DEMO_LEAVE_STORE,
   });
   res.json(workspace);
 });
@@ -238,7 +212,7 @@ router.post(
         actorName: membership.role,
         employeeId: String(req.params.employeeId ?? ""),
         effectiveDate,
-        changeType: changeType as AssignmentChangeType,
+        changeType: changeType as any,
         reason,
         departmentId: typeof body.departmentId === "string" ? body.departmentId : undefined,
         positionId: body.positionId === null ? null : typeof body.positionId === "string" ? body.positionId : undefined,
@@ -435,7 +409,7 @@ router.post(
         actorUserId: membership.userId,
         actorName: membership.role,
         positionId: String(req.params.positionId ?? ""),
-        targetStatus: targetStatus as PositionTargetStatus,
+        targetStatus: targetStatus as any,
         demoEmployees: DEMO_EMPLOYEES_LIST,
       });
       res.json(updated);
@@ -480,10 +454,7 @@ router.post("/peopleos/profile-correction-requests", async (req, res): Promise<v
 });
 
 router.post(
-  [
-    "/peopleos/profile-correction-requests/:requestId/decide",
-    "/peopleos/profile-correction-requests/:requestId/decision",
-  ],
+  "/peopleos/profile-correction-requests/:requestId/decide",
   async (req, res): Promise<void> => {
     const membership = await requireRoles(req, res, peopleManagers);
     if (!membership) return;

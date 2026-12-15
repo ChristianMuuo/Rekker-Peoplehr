@@ -74,6 +74,162 @@ export async function getWorkCalendars(organizationId: string): Promise<WorkCale
   );
 }
 
+export const KENYA_2026_HOLIDAYS: Array<{
+  date: string;
+  name: string;
+  sourceNote: string;
+}> = [
+  { date: "2026-01-01", name: "New Year's Day", sourceNote: "Public Holidays Act (Cap. 110) Kenya" },
+  { date: "2026-04-03", name: "Good Friday", sourceNote: "Public Holidays Act (Cap. 110) Kenya" },
+  { date: "2026-04-06", name: "Easter Monday", sourceNote: "Public Holidays Act (Cap. 110) Kenya" },
+  { date: "2026-05-01", name: "Labour Day", sourceNote: "Public Holidays Act (Cap. 110) Kenya" },
+  { date: "2026-06-01", name: "Madaraka Day", sourceNote: "Public Holidays Act (Cap. 110) Kenya" },
+  { date: "2026-10-10", name: "Utamaduni Day / Mazingira Day", sourceNote: "Public Holidays Act (Cap. 110) Kenya" },
+  { date: "2026-10-20", name: "Mashujaa Day", sourceNote: "Public Holidays Act (Cap. 110) Kenya" },
+  { date: "2026-12-12", name: "Jamhuri Day", sourceNote: "Public Holidays Act (Cap. 110) Kenya" },
+  { date: "2026-12-25", name: "Christmas Day", sourceNote: "Public Holidays Act (Cap. 110) Kenya" },
+  { date: "2026-12-26", name: "Utamaduni / Boxing Day", sourceNote: "Public Holidays Act (Cap. 110) Kenya" },
+];
+
+const MEM_ORG_HOLIDAYS = new Map<
+  string,
+  Array<{ date: string; name: string; sourceNote?: string }>
+>();
+
+function getDefaultMemoryHolidays(organizationId: string) {
+  if (!MEM_ORG_HOLIDAYS.has(organizationId)) {
+    MEM_ORG_HOLIDAYS.set(
+      organizationId,
+      KENYA_2026_HOLIDAYS.map((h) => ({ ...h })),
+    );
+  }
+  return MEM_ORG_HOLIDAYS.get(organizationId)!;
+}
+
+export async function listOrgHolidays(organizationId: string) {
+  const cal = await resolveEffectiveWorkCalendar(organizationId);
+  return cal.holidays;
+}
+
+export async function upsertOrgHoliday(params: {
+  organizationId: string;
+  actorUserId: string;
+  actorName: string;
+  date: string;
+  name: string;
+  sourceNote?: string;
+}) {
+  const cleanDate = params.date.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(cleanDate)) {
+    throw new Error("Holiday date must be in YYYY-MM-DD format.");
+  }
+  const cleanName = sanitizeText(params.name, 120);
+  if (!cleanName) {
+    throw new Error("Holiday name is required.");
+  }
+
+  const current = await listOrgHolidays(params.organizationId);
+  const next = current.filter((h) => h.date !== cleanDate);
+  next.push({
+    date: cleanDate,
+    name: cleanName,
+    sourceNote: sanitizeText(params.sourceNote ?? "HR Calendar Entry", 120),
+  });
+  next.sort((a, b) => a.date.localeCompare(b.date));
+
+  if (!process.env.DATABASE_URL) {
+    MEM_ORG_HOLIDAYS.set(params.organizationId, next);
+    const cal = phase2MemoryStore.workCalendars.find(
+      (c) => c.organizationId === params.organizationId && c.isDefault,
+    );
+    if (cal) {
+      cal.holidaysJson = JSON.stringify(next);
+      cal.updatedAt = new Date();
+    }
+  } else {
+    const existing = await getWorkCalendars(params.organizationId);
+    const def = existing.find((c) => c.isDefault) ?? existing[0];
+    if (def) {
+      await db
+        .update(workCalendarsTable)
+        .set({ holidaysJson: JSON.stringify(next), updatedByUserId: params.actorUserId })
+        .where(eq(workCalendarsTable.id, def.id));
+    } else {
+      await upsertWorkCalendar({
+        organizationId: params.organizationId,
+        actorUserId: params.actorUserId,
+        actorName: params.actorName,
+        name: "Kenya Standard Work Calendar",
+        location: "Nairobi, Kenya",
+        timezone: DEFAULT_ORG_TIMEZONE,
+        workdays: [1, 2, 3, 4, 5],
+        holidays: next,
+        shiftStartTime: "08:00",
+        shiftEndTime: "17:00",
+        isDefault: true,
+      });
+    }
+  }
+
+  await recordAuditEvent({
+    organizationId: params.organizationId,
+    actorUserId: params.actorUserId,
+    actor: params.actorName,
+    action: "work_calendar.holiday_upserted",
+    targetType: "public_holiday",
+    targetId: cleanDate,
+    summary: `Configured public holiday ${cleanName} (${cleanDate})`,
+    isDemo: !process.env.DATABASE_URL,
+  });
+
+  return next;
+}
+
+export async function deleteOrgHoliday(params: {
+  organizationId: string;
+  actorUserId: string;
+  actorName: string;
+  date: string;
+}) {
+  const cleanDate = params.date.slice(0, 10);
+  const current = await listOrgHolidays(params.organizationId);
+  const filtered = current.filter((h) => h.date !== cleanDate);
+  if (filtered.length === current.length) return null;
+
+  if (!process.env.DATABASE_URL) {
+    MEM_ORG_HOLIDAYS.set(params.organizationId, filtered);
+    const cal = phase2MemoryStore.workCalendars.find(
+      (c) => c.organizationId === params.organizationId && c.isDefault,
+    );
+    if (cal) {
+      cal.holidaysJson = JSON.stringify(filtered);
+      cal.updatedAt = new Date();
+    }
+  } else {
+    const existing = await getWorkCalendars(params.organizationId);
+    const def = existing.find((c) => c.isDefault) ?? existing[0];
+    if (def) {
+      await db
+        .update(workCalendarsTable)
+        .set({ holidaysJson: JSON.stringify(filtered), updatedByUserId: params.actorUserId })
+        .where(eq(workCalendarsTable.id, def.id));
+    }
+  }
+
+  await recordAuditEvent({
+    organizationId: params.organizationId,
+    actorUserId: params.actorUserId,
+    actor: params.actorName,
+    action: "work_calendar.holiday_removed",
+    targetType: "public_holiday",
+    targetId: cleanDate,
+    summary: `Removed public holiday entry ${cleanDate}`,
+    isDemo: !process.env.DATABASE_URL,
+  });
+
+  return filtered;
+}
+
 export async function resolveEffectiveWorkCalendar(
   organizationId: string,
   location?: string | null,
@@ -85,15 +241,17 @@ export async function resolveEffectiveWorkCalendar(
   const def = byLoc ?? calendars.find((c) => c.isDefault) ?? calendars[0];
 
   if (def) {
+    const parsedHolidays = JSON.parse(def.holidaysJson || "[]") as Array<{
+      date: string;
+      name: string;
+      sourceNote?: string;
+    }>;
     return {
       id: def.id,
       name: def.name,
       timezone: def.timezone || DEFAULT_ORG_TIMEZONE,
       workdays: JSON.parse(def.workdaysJson || "[1,2,3,4,5]") as number[],
-      holidays: JSON.parse(def.holidaysJson || "[]") as Array<{
-        date: string;
-        name: string;
-      }>,
+      holidays: parsedHolidays.length > 0 ? parsedHolidays : getDefaultMemoryHolidays(organizationId),
       shiftStartTime: def.shiftStartTime || "08:00",
       shiftEndTime: def.shiftEndTime || "17:00",
     };
@@ -111,10 +269,10 @@ export async function resolveEffectiveWorkCalendar(
 
   return {
     id: null,
-    name: "Organization Default Calendar",
+    name: "Kenya Standard Work Calendar",
     timezone: orgTz,
     workdays: [1, 2, 3, 4, 5],
-    holidays: [] as Array<{ date: string; name: string }>,
+    holidays: getDefaultMemoryHolidays(organizationId),
     shiftStartTime: "08:00",
     shiftEndTime: "17:00",
   };
@@ -254,6 +412,107 @@ export function countCalendarWorkingDays(
     cursor.setUTCDate(cursor.getUTCDate() + 1);
   }
   return { workingDays, excludedHolidayCount };
+}
+
+export function computeLeaveBreakdown(params: {
+  startDate: string;
+  endDate: string;
+  halfDay?: "none" | "am" | "pm";
+  calendar: {
+    workdays: number[];
+    holidays: Array<{ date: string; name: string }>;
+  };
+}): {
+  calendarDays: number;
+  rawWorkingDays: number;
+  effectiveWorkingDays: number;
+  excludedHolidayCount: number;
+  excludedHolidays: Array<{ date: string; name: string }>;
+  dayByDay: Array<{
+    date: string;
+    dayOfWeek: string;
+    status: "working" | "rest_day" | "holiday" | "half_day";
+    holidayName: string | null;
+    countedUnits: number;
+  }>;
+} {
+  const workdaySet = new Set(params.calendar.workdays);
+  const holidayMap = new Map(params.calendar.holidays.map((h) => [h.date, h.name]));
+  const cursor = new Date(`${params.startDate.slice(0, 10)}T00:00:00.000Z`);
+  const final = new Date(`${params.endDate.slice(0, 10)}T00:00:00.000Z`);
+  const weekdayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+  const dayByDay: Array<{
+    date: string;
+    dayOfWeek: string;
+    status: "working" | "rest_day" | "holiday" | "half_day";
+    holidayName: string | null;
+    countedUnits: number;
+  }> = [];
+  const excludedHolidays: Array<{ date: string; name: string }> = [];
+
+  let rawWorkingDays = 0;
+  let calendarDays = 0;
+
+  while (cursor <= final && calendarDays < 366) {
+    calendarDays += 1;
+    const iso = cursor.toISOString().slice(0, 10);
+    const weekday = cursor.getUTCDay();
+    const holidayName = holidayMap.get(iso) ?? null;
+
+    if (!workdaySet.has(weekday)) {
+      dayByDay.push({
+        date: iso,
+        dayOfWeek: weekdayNames[weekday] ?? "",
+        status: "rest_day",
+        holidayName: null,
+        countedUnits: 0,
+      });
+    } else if (holidayName) {
+      excludedHolidays.push({ date: iso, name: holidayName });
+      dayByDay.push({
+        date: iso,
+        dayOfWeek: weekdayNames[weekday] ?? "",
+        status: "holiday",
+        holidayName,
+        countedUnits: 0,
+      });
+    } else {
+      rawWorkingDays += 1;
+      dayByDay.push({
+        date: iso,
+        dayOfWeek: weekdayNames[weekday] ?? "",
+        status: "working",
+        holidayName: null,
+        countedUnits: 1,
+      });
+    }
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
+  }
+
+  let effectiveWorkingDays = rawWorkingDays;
+  const halfMode = params.halfDay ?? "none";
+  if ((halfMode === "am" || halfMode === "pm") && rawWorkingDays > 0) {
+    const firstWorking = dayByDay.find((d) => d.status === "working");
+    if (firstWorking && rawWorkingDays === 1) {
+      firstWorking.status = "half_day";
+      firstWorking.countedUnits = 0.5;
+      effectiveWorkingDays = 0.5;
+    } else if (firstWorking) {
+      firstWorking.status = "half_day";
+      firstWorking.countedUnits = 0.5;
+      effectiveWorkingDays = rawWorkingDays - 0.5;
+    }
+  }
+
+  return {
+    calendarDays,
+    rawWorkingDays,
+    effectiveWorkingDays,
+    excludedHolidayCount: excludedHolidays.length,
+    excludedHolidays,
+    dayByDay,
+  };
 }
 
 export function computeAccruedDaysFromPolicy(params: {

@@ -16,6 +16,12 @@
   },
   "references": [
     {
+      "path": "../../lib/authz"
+    },
+    {
+      "path": "../../lib/metrics"
+    },
+    {
       "path": "../../lib/api-client-react"
     }
   ]

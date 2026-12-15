@@ -10,10 +10,11 @@ import {
 import { resolveAuthMode } from "../config/env";
 import {
   ALL_VALID_ROLES,
+  hasPermission,
   MODULE_PERMISSION_MATRIX,
   PEOPLEOS_ROLES,
+  type PermissionKey,
 } from "../lib/authorization";
-import { resolveSessionFromToken } from "../lib/authService";
 import { logger } from "../lib/logger";
 
 export { MODULE_PERMISSION_MATRIX, PEOPLEOS_ROLES };
@@ -130,32 +131,10 @@ export function assertSameTenant(
   return membership.organizationId === resourceOrgId;
 }
 
-export async function resolveFirstPartyCookieSession(req: Request) {
-  const header = req.headers.cookie;
-  if (typeof header !== "string") return null;
-  const match = header
-    .split(";")
-    .map((part) => part.trim())
-    .find((part) => part.startsWith("peopleos_sid="));
-  const rawToken = match ? decodeURIComponent(match.slice("peopleos_sid=".length)) : undefined;
-  return resolveSessionFromToken(rawToken);
-}
-
 export async function ensureMembership(
   req: Request,
   res: Response,
 ): Promise<MembershipRecord | null> {
-  const firstPartySession = await resolveFirstPartyCookieSession(req);
-  if (firstPartySession) {
-    return {
-      userId: firstPartySession.userId,
-      organizationId: firstPartySession.organizationId,
-      role: firstPartySession.role,
-      employeeId: firstPartySession.employeeId,
-      createdAt: new Date(),
-    };
-  }
-
   const demoPermitted = isDemoAuthPermitted();
 
   // Reject spoofed demo role/user headers whenever Clerk or Production auth is enforced
@@ -255,22 +234,13 @@ export async function ensureMembership(
                         ? PEOPLEOS_ROLES.hrManager
                         : PEOPLEOS_ROLES.hrAdmin);
 
-  const headerEmployeeId =
-    typeof req.headers["x-peopleos-employee-id"] === "string" &&
-    req.headers["x-peopleos-employee-id"].trim().length > 0
-      ? req.headers["x-peopleos-employee-id"].trim()
-      : undefined;
-
   const demoEmployeeId =
-    headerEmployeeId ??
-    (userId === "user_demo_emp_03"
-      ? "10000000-0000-4000-8000-000000000003"
-      : simulatedRole === PEOPLEOS_ROLES.employee
-        ? "10000000-0000-4000-8000-000000000002"
-        : simulatedRole === PEOPLEOS_ROLES.departmentManager ||
-            simulatedRole === PEOPLEOS_ROLES.productionSupervisor
-          ? "10000000-0000-4000-8000-000000000001"
-          : "10000000-0000-4000-8000-000000000007");
+    simulatedRole === PEOPLEOS_ROLES.employee
+      ? "10000000-0000-4000-8000-000000000002"
+      : simulatedRole === PEOPLEOS_ROLES.departmentManager ||
+          simulatedRole === PEOPLEOS_ROLES.productionSupervisor
+        ? "10000000-0000-4000-8000-000000000001"
+        : "10000000-0000-4000-8000-000000000007";
 
   if (!process.env.DATABASE_URL) {
     return {
@@ -366,6 +336,24 @@ export async function requireRoles(
     res.status(403).json({
       error: "You do not have permission for this action.",
       code: "FORBIDDEN",
+    });
+    return null;
+  }
+  return membership;
+}
+
+export async function requirePermission(
+  req: Request,
+  res: Response,
+  permission: PermissionKey,
+): Promise<MembershipRecord | null> {
+  const membership = await ensureMembership(req, res);
+  if (!membership) return null;
+  if (!hasPermission(membership.role, permission)) {
+    res.status(403).json({
+      error: `Missing required permission: ${permission}`,
+      code: "FORBIDDEN",
+      requiredPermission: permission,
     });
     return null;
   }
