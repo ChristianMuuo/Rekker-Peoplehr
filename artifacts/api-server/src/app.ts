@@ -161,9 +161,20 @@ app.get(["/health", "/healthz"], (_req: Request, res: Response) => {
 });
 
 // Reject unapproved cross-origin requests explicitly; never reflect arbitrary origins with credentials
+function isSameHostOrigin(origin: string, req: Request): boolean {
+  const host = req.get("x-forwarded-host") || req.get("host");
+  if (!host) return false;
+  try {
+    const parsed = new URL(origin);
+    return parsed.host === host;
+  } catch {
+    return false;
+  }
+}
+
 app.use((req: Request, res: Response, next: NextFunction) => {
   const origin = req.headers.origin;
-  if (origin && !resolveAllowedOrigin(origin, process.env)) {
+  if (origin && !resolveAllowedOrigin(origin, process.env) && !isSameHostOrigin(origin, req)) {
     res.status(403).json({
       error: "Cross-origin request rejected by PeopleOS CORS allowlist.",
       code: "CORS_ORIGIN_DENIED",

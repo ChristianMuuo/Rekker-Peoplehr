@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiGet, apiPost } from '@/lib/api';
+import { NoEmployeeRecordBanner, useCan } from '@/lib/permissions';
 
 interface PayslipRecord {
   id: string;
@@ -40,13 +41,45 @@ interface PayslipRecord {
   netPay: number;
 }
 
+interface DelegationRecord {
+  id: string;
+  delegatorUserId: string;
+  delegatorName: string;
+  delegateUserId: string;
+  delegateName: string;
+  scope: 'leave_approvals' | 'all_manager_approvals';
+  startsAt: string;
+  endsAt: string;
+  reason: string;
+  status: 'active' | 'revoked' | 'expired';
+}
+
+interface DelegationsPayload {
+  granted: DelegationRecord[];
+  received: DelegationRecord[];
+  availableDelegates: Array<{
+    userId: string;
+    employeeId: string;
+    name: string;
+    jobTitle: string;
+  }>;
+}
+
 export function SelfServicePage() {
   const qc = useQueryClient();
   const auth = useGetAuthContext();
+  const canManageDelegations = useCan('delegations:manage');
   const [tab, setTab] = useState<'overview' | 'corrections' | 'privacy' | 'team'>('overview');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [selectedPayslip, setSelectedPayslip] = useState<PayslipRecord | null>(null);
+  const [delegateSelection, setDelegateSelection] = useState('');
+  const [delegateScope, setDelegateScope] = useState<'leave_approvals' | 'all_manager_approvals'>('leave_approvals');
+  const [delegateStart, setDelegateStart] = useState(new Date().toISOString().slice(0, 10));
+  const [delegateEnd, setDelegateEnd] = useState(
+    new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
+  );
+  const [delegateReason, setDelegateReason] = useState('');
 
   const meQuery = useQuery({
     queryKey: ['peopleos-me', auth.data?.role ?? 'anon', auth.data?.canManagePeople ?? false],
@@ -98,12 +131,59 @@ export function SelfServicePage() {
     enabled: Boolean(me?.isManager || auth.data?.canApproveLeave || auth.data?.canManagePeople),
   });
 
+  const delegationsQuery = useQuery({
+    queryKey: ['me-delegations', ...scopeKey],
+    queryFn: () => apiGet<DelegationsPayload>('/api/me/delegations'),
+    enabled: Boolean(auth.data),
+  });
+
   const refreshMe = () => {
-    qc.invalidateQueries({ queryKey: ['peopleos-me'] });
-    qc.invalidateQueries({ queryKey: ['self-service-payslips'] });
-    qc.invalidateQueries({ queryKey: ['self-service-leave-balances'] });
-    qc.invalidateQueries({ queryKey: ['self-service-attendance'] });
-    qc.invalidateQueries({ queryKey: ['peopleos-manager-workspace'] });
+    void qc.invalidateQueries({ queryKey: ['peopleos-me'] });
+    void qc.invalidateQueries({ queryKey: ['self-service-payslips'] });
+    void qc.invalidateQueries({ queryKey: ['self-service-leave-balances'] });
+    void qc.invalidateQueries({ queryKey: ['self-service-attendance'] });
+    void qc.invalidateQueries({ queryKey: ['peopleos-manager-workspace'] });
+    void qc.invalidateQueries({ queryKey: ['me-delegations'] });
+  };
+
+  const handleCreateDelegation = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setFeedback(null);
+    setErrorMsg(null);
+    const delegates = delegationsQuery.data?.availableDelegates ?? [];
+    const chosen = delegates.find((d) => d.userId === delegateSelection) ?? delegates[0];
+    if (!chosen) {
+      setErrorMsg('No eligible delegate found.');
+      return;
+    }
+    try {
+      await apiPost('/api/me/delegations', {
+        delegateUserId: chosen.userId,
+        delegateEmployeeId: chosen.employeeId,
+        delegateName: chosen.name,
+        scope: delegateScope,
+        startsAt: delegateStart,
+        endsAt: delegateEnd,
+        reason: delegateReason.trim() || 'Planned leave approval cover',
+      });
+      setFeedback(`Delegated ${delegateScope.replaceAll('_', ' ')} authority to ${chosen.name}.`);
+      setDelegateReason('');
+      refreshMe();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to create delegation.');
+    }
+  };
+
+  const handleRevokeDelegation = async (delegationId: string) => {
+    setFeedback(null);
+    setErrorMsg(null);
+    try {
+      await apiPost(`/api/me/delegations/${delegationId}/revoke`, {});
+      setFeedback('Approval delegation revoked.');
+      refreshMe();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to revoke delegation.');
+    }
   };
 
   const submitCorrection = async (e: FormEvent<HTMLFormElement>) => {
@@ -223,21 +303,7 @@ export function SelfServicePage() {
         </div>
       </div>
 
-      {!me?.linked && (
-        <div
-          className="flex items-start gap-3 rounded-2xl border border-[#ead4b1] bg-[#fbf3e4] p-4 text-xs text-[#6f5a30]"
-          data-testid="banner-unlinked-employee"
-        >
-          <AlertCircle size={18} className="mt-0.5 shrink-0" />
-          <div>
-            <p className="font-bold">Account Not Linked to an Employee Record</p>
-            <p className="mt-1 leading-5">
-              {me?.notice ||
-                'Your signed-in account does not have an assigned employeeId in this organization. Self-service payslips, leave requests, and profile changes are withheld until HR links your account.'}
-            </p>
-          </div>
-        </div>
-      )}
+      {!me?.linked && <NoEmployeeRecordBanner notice={me?.notice} />}
 
       {feedback && (
         <div className="flex items-center gap-2 rounded-xl border border-[#b9dfc6] bg-[#e8f2eb] p-3 text-xs text-[#235436]">
@@ -259,7 +325,7 @@ export function SelfServicePage() {
               <div className="flex items-center gap-2 text-[#C71D1D]">
                 <UserCheck size={17} />
                 <h2 className="font-display text-base font-semibold text-stone-900">
-                  Identity &amp; Section 10
+                  Identity &amp; Section 10 Status
                 </h2>
               </div>
               <div className="mt-3 space-y-1.5 text-xs">
@@ -276,11 +342,12 @@ export function SelfServicePage() {
                   Manager: <strong>{me.manager?.fullName ?? 'Executive Board'}</strong>
                 </p>
                 <p className="text-stone-500">
-                  National ID: <span className="font-mono">{me.employee.maskedNationalId ?? 'On File'}</span>
+                  National ID (ODPC Masked):{' '}
+                  <span className="font-mono">{me.employee.maskedNationalId ?? 'On File'}</span>
                 </p>
-                <div className="mt-2 rounded-lg bg-[#faf8f5] p-2">
+                <div className="mt-2 rounded-lg bg-[#faf8f5] p-2.5">
                   <div className="flex justify-between font-semibold">
-                    <span>Section 10</span>
+                    <span>Section 10 Completeness</span>
                     <span className="text-[#C71D1D]">{me.completeness?.scorePercent ?? 85}%</span>
                   </div>
                 </div>
@@ -291,7 +358,7 @@ export function SelfServicePage() {
               <div className="flex items-center gap-2 text-[#C71D1D]">
                 <FileText size={17} />
                 <h2 className="font-display text-base font-semibold text-stone-900">
-                  Statutory P9A
+                  Statutory P9A Summary
                 </h2>
               </div>
               <div className="mt-3 space-y-2 text-xs">
@@ -345,16 +412,16 @@ export function SelfServicePage() {
               <div className="flex items-center gap-2 text-[#C71D1D]">
                 <Laptop size={17} />
                 <h2 className="font-display text-base font-semibold text-stone-900">
-                  Assigned Assets
+                  Assigned Assets &amp; Tasks
                 </h2>
               </div>
               <p className="mt-3 text-xs text-stone-600">
-                <strong>{(me.assets ?? []).length}</strong> assigned asset(s) ·{' '}
-                <strong>{(me.onboardingTasks ?? []).length}</strong> open task(s)
+                <strong>{(me.assets ?? []).length}</strong> assigned company asset(s) ·{' '}
+                <strong>{(me.onboardingTasks ?? []).length}</strong> active checklist task(s)
               </p>
-              <div className="mt-2 space-y-1 text-xs">
+              <div className="mt-2 space-y-1.5 text-xs">
                 {(me.assets ?? []).slice(0, 3).map((a: any) => (
-                  <div key={a.id} className="flex justify-between rounded bg-stone-50 px-2 py-1">
+                  <div key={a.id} className="flex justify-between rounded bg-stone-50 px-2.5 py-1.5">
                     <span className="font-medium text-stone-700 truncate">{a.assetTag || a.name}</span>
                     <span className="font-mono text-[10px] text-stone-500">{a.status}</span>
                   </div>
@@ -598,6 +665,146 @@ export function SelfServicePage() {
         </div>
       )}
 
+      {tab === 'overview' && (
+        <section className="surface p-5" data-testid="section-my-delegations">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+            <div>
+              <h2 className="font-display text-base font-semibold text-stone-900">
+                Approval Delegations &amp; Acting Authority
+              </h2>
+              <p className="mt-0.5 text-xs text-stone-500">
+                Time-boxed approval coverage while away. All delegated decisions log an immutable <span className="font-mono">onBehalfOf</span> audit trail.
+              </p>
+            </div>
+            <span className="text-[11px] font-semibold text-stone-500 tabular-nums">
+              Granted: {(delegationsQuery.data?.granted ?? []).length} · Received: {(delegationsQuery.data?.received ?? []).length}
+            </span>
+          </div>
+
+          <div className="mt-4 grid gap-4 lg:grid-cols-2 text-xs">
+            <div className="space-y-2">
+              <p className="font-bold uppercase tracking-wider text-stone-400">Active &amp; Historical Delegations</p>
+              {(delegationsQuery.data?.granted ?? []).length === 0 && (delegationsQuery.data?.received ?? []).length === 0 ? (
+                <p className="rounded-xl border border-stone-200 bg-stone-50 p-3 text-stone-500">
+                  No approval delegations currently recorded for your account.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {(delegationsQuery.data?.granted ?? []).map((del) => (
+                    <div key={del.id} className="flex items-center justify-between gap-2 rounded-xl border border-stone-200 p-3" data-testid={`row-delegation-${del.id}`}>
+                      <div>
+                        <p className="font-semibold text-stone-800">
+                          Delegated to {del.delegateName} ({del.scope.replaceAll('_', ' ')})
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-stone-500 tabular-nums">
+                          {del.startsAt} → {del.endsAt} · Status: <strong className="uppercase">{del.status}</strong>
+                        </p>
+                      </div>
+                      {del.status === 'active' && (
+                        <button
+                          type="button"
+                          onClick={() => void handleRevokeDelegation(del.id)}
+                          className="btn btn-secondary min-h-7 px-2.5 text-[11px]"
+                          data-testid={`button-revoke-delegation-${del.id}`}
+                        >
+                          Revoke
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                  {(delegationsQuery.data?.received ?? []).map((del) => (
+                    <div key={del.id} className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
+                      <p className="font-semibold text-emerald-950">
+                        Acting on behalf of {del.delegatorName} ({del.scope.replaceAll('_', ' ')})
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-emerald-800 tabular-nums">
+                        {del.startsAt} → {del.endsAt} · Status: <strong className="uppercase">{del.status}</strong>
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {(canManageDelegations || auth.data?.canApproveLeave) && (
+              <form onSubmit={handleCreateDelegation} className="space-y-3 rounded-xl border border-stone-200 bg-[#faf8f5] p-4" data-testid="form-create-delegation">
+                <p className="font-bold uppercase tracking-wider text-stone-500">Grant Time-Boxed Delegation</p>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="label">Delegate Colleague</span>
+                    <select
+                      className="field bg-white"
+                      value={delegateSelection || delegationsQuery.data?.availableDelegates?.[0]?.userId || ''}
+                      onChange={(e) => setDelegateSelection(e.target.value)}
+                      data-testid="select-delegate-user"
+                    >
+                      {(delegationsQuery.data?.availableDelegates ?? []).map((d) => (
+                        <option key={d.userId} value={d.userId}>
+                          {d.name} · {d.jobTitle}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="label">Approval Scope</span>
+                    <select
+                      className="field bg-white"
+                      value={delegateScope}
+                      onChange={(e) =>
+                        setDelegateScope(
+                          e.target.value === 'all_manager_approvals'
+                            ? 'all_manager_approvals'
+                            : 'leave_approvals',
+                        )
+                      }
+                      data-testid="select-delegate-scope"
+                    >
+                      <option value="leave_approvals">Leave Approvals Only</option>
+                      <option value="all_manager_approvals">All Manager Approvals</option>
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="label">Starts On</span>
+                    <input
+                      type="date"
+                      required
+                      value={delegateStart}
+                      onChange={(e) => setDelegateStart(e.target.value)}
+                      className="field bg-white font-mono"
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="label">Ends On</span>
+                    <input
+                      type="date"
+                      required
+                      value={delegateEnd}
+                      onChange={(e) => setDelegateEnd(e.target.value)}
+                      className="field bg-white font-mono"
+                    />
+                  </label>
+                </div>
+                <label className="block">
+                  <span className="label">Reason / Relief Note</span>
+                  <input
+                    value={delegateReason}
+                    onChange={(e) => setDelegateReason(e.target.value)}
+                    placeholder="e.g. Annual leave relief coverage"
+                    className="field bg-white"
+                    data-testid="input-delegate-reason"
+                  />
+                </label>
+                <div className="flex justify-end">
+                  <button type="submit" className="btn btn-primary min-h-8 px-3 text-xs" data-testid="button-create-delegation">
+                    Grant Delegation
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </section>
+      )}
+
       {tab === 'corrections' && me?.linked && (
         <div className="grid gap-4 lg:grid-cols-2">
           <section className="surface p-5">
@@ -610,14 +817,6 @@ export function SelfServicePage() {
             <p className="mt-1 text-xs text-stone-500">
               Permits personal contact updates subject to HR approval. Protected fields (job title, department, salary, statutory IDs) are blocked here and require formal HR workflows.
             </p>
-            <div className="mt-3 rounded-xl border border-stone-200 bg-stone-50 p-3 text-[11px] text-stone-600 space-y-1">
-              <p className="font-semibold text-stone-800 flex items-center gap-1.5">
-                <ShieldCheck size={14} className="text-[#C71D1D]" />
-                Kenya Data Protection Act 2019 — Field Integrity Rules:
-              </p>
-              <p>• <strong>Allowed via Self-Service:</strong> Preferred Name, Personal Email, Telephone, Timezone, Emergency Contacts.</p>
-              <p>• <strong>Strictly Protected (Blocked):</strong> National ID, KRA PIN, NSSF, SHIF/NHIF, Base Salary, Job Title &amp; Department (require formal HR Maker-Checker verification).</p>
-            </div>
             <form onSubmit={submitCorrection} className="mt-4 space-y-3 text-xs">
               <label className="block">
                 <span className="label">Field to Update</span>

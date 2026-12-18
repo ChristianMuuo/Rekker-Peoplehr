@@ -209,6 +209,37 @@ export function maskNationalId(id: string | null | undefined): string | null {
   return `****${plain.slice(-3)}`;
 }
 
+/**
+ * Computes a deterministic keyed HMAC-SHA256 blind index for encrypted identifiers
+ * (KRA PIN, National ID, bank account, mobile number) so duplicate detection and
+ * exact lookup operate without decrypting fields or storing plaintext duplicates.
+ */
+export function computeBlindIndex(
+  value: string | null | undefined,
+  domain: string = "pii",
+  env: NodeJS.ProcessEnv = process.env,
+): string | null {
+  const plain = decryptSensitiveField(value);
+  if (!plain || plain === "[ENCRYPTED_UNAVAILABLE]") return null;
+  const normalized = plain.replace(/\s+/g, "").trim().toUpperCase();
+  if (!normalized) return null;
+
+  const blindSecret =
+    env.PEOPLEOS_BLIND_INDEX_KEY?.trim() ||
+    env.PEOPLEOS_ENCRYPTION_KEY?.trim() ||
+    "rekker-peopleos-ephemeral-blind-index-dev-key";
+  const key = crypto
+    .createHash("sha256")
+    .update(`blind-index:${domain}:${blindSecret}`, "utf8")
+    .digest();
+
+  return crypto
+    .createHmac("sha256", key)
+    .update(`${domain}:${normalized}`, "utf8")
+    .digest("hex")
+    .slice(0, 32);
+}
+
 export function sanitizeText(value: unknown, maxLength: number = 1000): string {
   if (typeof value !== "string") return "";
   return value
@@ -297,12 +328,14 @@ export function assertSafeDocumentUpload(input: {
 }
 
 export function applySecurityHeaders(
-  _req: Request,
+  req: Request,
   res: Response,
   next: NextFunction,
 ): void {
   res.setHeader("X-Content-Type-Options", "nosniff");
-  res.setHeader("X-Frame-Options", "DENY");
+  if (req.originalUrl.startsWith("/api")) {
+    res.setHeader("X-Frame-Options", "DENY");
+  }
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   res.setHeader("X-XSS-Protection", "0");
   res.setHeader(

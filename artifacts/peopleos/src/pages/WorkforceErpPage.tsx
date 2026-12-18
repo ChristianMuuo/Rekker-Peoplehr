@@ -31,12 +31,12 @@ import {
   Zap,
 } from 'lucide-react';
 import { useListEmployees } from '@workspace/api-client-react';
-import { apiGet, apiPost } from '../lib/api';
+import { apiGet, apiPatch, apiPost } from '../lib/api';
 
 export function WorkforceErpPage() {
   const qc = useQueryClient();
   const [tab, setTab] = useState<
-    'overview' | 'production' | 'relief' | 'competencies' | 'drivers' | 'sales' | 'integrations'
+    'overview' | 'production' | 'relief' | 'competencies' | 'drivers' | 'sales' | 'brands' | 'osh' | 'integrations'
   >('overview');
 
   // Filters & State
@@ -130,6 +130,70 @@ export function WorkforceErpPage() {
     queryKey: ['wf-erp-integrations'],
     queryFn: () => apiGet('/api/workforce-erp/integrations'),
   });
+  const brandsQ = useQuery({
+    queryKey: ['wf-erp-brands'],
+    queryFn: () => apiGet<{
+      items: Array<{
+        id: string;
+        code: string;
+        name: string;
+        category: string;
+        allocationSharePct: number;
+        primarySite: string;
+        costCentre: string;
+        notes: string;
+      }>;
+      costAllocation: {
+        statutoryScheduleName: string;
+        headcount: number;
+        totalGrossKes: number;
+        totalEmployerNssfKes: number;
+        totalEmployerAhlKes: number;
+        totalEmployerNitaKes: number;
+        totalLabourCostKes: number;
+        sumAllocatedKes: number;
+        exactReconciled: boolean;
+        allocations: Array<{
+          brandId: string;
+          code: string;
+          brandName: string;
+          costCentre: string;
+          configuredSharePct: number;
+          normalizedSharePct: number;
+          allocatedCostKes: number;
+        }>;
+      };
+    }>('/api/workforce-erp/brands'),
+  });
+  const oshQ = useQuery({
+    queryKey: ['wf-erp-osh'],
+    queryFn: () => apiGet<{
+      items: Array<{
+        id: string;
+        incidentNumber: string;
+        site: string;
+        departmentName: string;
+        category: string;
+        severity: string;
+        title: string;
+        description: string;
+        immediateAction: string;
+        reportedByName: string;
+        status: 'reported' | 'investigating' | 'closed';
+        correctiveOwner: string | null;
+        reportedAt: string;
+      }>;
+      scope: string;
+    }>('/api/workforce-erp/osh'),
+  });
+
+  const [brandEditShares, setBrandEditShares] = useState<Record<string, number>>({});
+  const [oshTitle, setOshTitle] = useState('');
+  const [oshSite, setOshSite] = useState('Nairobi Production Facility');
+  const [oshCategory, setOshCategory] = useState<'near_miss' | 'first_aid' | 'medical_treatment' | 'lost_time' | 'hazard'>('near_miss');
+  const [oshSeverity, setOshSeverity] = useState<'low' | 'medium' | 'high' | 'critical'>('medium');
+  const [oshDescription, setOshDescription] = useState('');
+  const [oshAction, setOshAction] = useState('');
 
   const employeeList = employeesQ.data?.items ?? [];
   const heatmap: any[] = overviewQ.data?.heatmap ?? [];
@@ -322,26 +386,78 @@ export function WorkforceErpPage() {
     }
   };
 
+  const handleSaveBrandShare = async (brand: { id: string; code: string; name: string; category: string; primarySite: string; allocationSharePct: number }) => {
+    const newShare = brandEditShares[brand.id] ?? brand.allocationSharePct;
+    try {
+      await apiPost('/api/workforce-erp/brands', {
+        id: brand.id,
+        code: brand.code,
+        name: brand.name,
+        category: brand.category,
+        primarySite: brand.primarySite,
+        allocationSharePct: newShare,
+      });
+      setBanner({
+        type: 'success',
+        message: `Updated ${brand.name} labour cost share to ${newShare}% and reconciled total KES cost.`,
+      });
+      void qc.invalidateQueries({ queryKey: ['wf-erp-brands'] });
+    } catch (err: any) {
+      setBanner({ type: 'error', message: err?.message || 'Failed to update Rekker brand.' });
+    }
+  };
+
+  const handleLogOshIncident = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await apiPost('/api/workforce-erp/osh', {
+        site: oshSite,
+        category: oshCategory,
+        severity: oshSeverity,
+        title: oshTitle,
+        description: oshDescription,
+        immediateAction: oshAction,
+      });
+      setOshTitle('');
+      setOshDescription('');
+      setOshAction('');
+      setBanner({
+        type: 'success',
+        message: 'Logged workplace OSH safety incident under OSHA 2007 compliance register.',
+      });
+      void qc.invalidateQueries({ queryKey: ['wf-erp-osh'] });
+    } catch (err: any) {
+      setBanner({ type: 'error', message: err?.message || 'Failed to report OSH incident.' });
+    }
+  };
+
+  const handleUpdateOshStatus = async (incidentId: string, status: 'investigating' | 'closed') => {
+    try {
+      await apiPatch(`/api/workforce-erp/osh/${incidentId}`, { status });
+      setBanner({ type: 'success', message: `Updated OSH incident status to ${status.toUpperCase()}.` });
+      void qc.invalidateQueries({ queryKey: ['wf-erp-osh'] });
+    } catch (err: any) {
+      setBanner({ type: 'error', message: err?.message || 'Insufficient permissions or update failed.' });
+    }
+  };
+
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
           <div className="flex items-center gap-2">
-            <span
-              className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-800"
-              data-testid="badge-workforce-erp-preview"
-            >
-              <Factory size={12} /> Workforce ERP · Preview Module
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#C71D1D]">
+              <Factory size={12} /> Phase 4 · Enterprise ERP
             </span>
-            <span className="text-xs text-stone-400">Operational Scheduling &amp; Adapter Sandbox</span>
+            <span className="text-xs text-stone-400">Operational Scheduling &amp; Governance</span>
           </div>
           <h1 className="mt-1 font-display text-3xl font-bold tracking-tight text-stone-900">
             Workforce ERP Operations
           </h1>
           <p className="mt-1 max-w-3xl text-xs text-stone-500">
-            Preview workspace linking Employee Master records, leave availability, manufacturing lines, warehouse
-            equipment certifications, and external adapter stubs (runs in sandbox mode unless live ERP/PostgreSQL connectors are configured).
+            Real-time synchronization between Employee Master records, Leave availability, Manufacturing lines,
+            Warehouse equipment authorizations, Distribution fleet licenses, Sales territories, and External adapters.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -448,6 +564,8 @@ export function WorkforceErpPage() {
           { id: 'competencies', label: 'Equipment & Competency', icon: Award },
           { id: 'drivers', label: 'Distribution & Fleet', icon: Truck },
           { id: 'sales', label: 'Territories & Sales Force', icon: MapPin },
+          { id: 'brands', label: 'Rekker Brands & Cost', icon: DollarSign },
+          { id: 'osh', label: 'OSH Safety Register', icon: ShieldAlert },
           { id: 'integrations', label: 'Integrations & Adapters', icon: Cpu },
         ].map(({ id, label, icon: Icon }) => (
           <button
@@ -534,7 +652,10 @@ export function WorkforceErpPage() {
                   <div className="mt-3 flex items-baseline justify-between">
                     <div>
                       <p className="font-display text-3xl font-bold text-stone-900">
-                        {h.present} <span className="text-sm font-normal text-stone-400">/ {h.required ?? h.scheduled}</span>
+                        {h.present ?? h.presentEligibleHeadcount ?? 0}{' '}
+                        <span className="text-sm font-normal text-stone-400">
+                          / {h.required ?? h.requiredHeadcount ?? h.scheduled ?? h.scheduledHeadcount ?? 0}
+                        </span>
                       </p>
                       <p className="text-[11px] text-stone-500">Eligible on duty / Required</p>
                     </div>
@@ -1158,7 +1279,7 @@ export function WorkforceErpPage() {
                     <span className="font-mono font-bold text-[#C71D1D]">{t.costCentreCode}</span>
                   </div>
                   <h3 className="mt-1 font-bold text-stone-900">{t.name}</h3>
-                  <p className="text-[11px] text-stone-500">Regional Hub: {t.regionalHub}</p>
+                  <p className="text-[11px] text-stone-500">Regional Hub: {t.regionalHub ?? t.region ?? 'Nairobi'}</p>
                   <div className="mt-3 flex justify-between border-t border-stone-100 pt-2">
                     <span className="text-stone-500">Monthly Target</span>
                     <strong>KES {(t.monthlyTargetKes ?? 0).toLocaleString()}</strong>
@@ -1183,7 +1304,7 @@ export function WorkforceErpPage() {
                     <span className="font-bold text-emerald-700">{s.attainmentPct}% Attainment</span>
                   </div>
                   <h3 className="mt-2 font-display text-lg font-bold text-stone-900">{s.repName}</h3>
-                  <p className="text-stone-600">Territory: {s.territory}</p>
+                  <p className="text-stone-600">Territory: {s.territory ?? s.territoryName ?? s.territoryCode ?? 'Unassigned'}</p>
 
                   <div className="mt-4 h-2 overflow-hidden rounded-full bg-stone-100">
                     <div
@@ -1270,6 +1391,278 @@ export function WorkforceErpPage() {
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {/* TAB: REKKER BRANDS & LABOUR COST ALLOCATION */}
+      {tab === 'brands' && (
+        <div className="space-y-6" data-testid="section-wf-brands">
+          <div className="surface p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-stone-100 pb-4">
+              <div>
+                <h2 className="font-display text-lg font-semibold text-stone-900">
+                  Rekker Consumer Brands Portfolio &amp; Monthly Labour Cost Allocation
+                </h2>
+                <p className="mt-1 text-xs text-stone-500">
+                  Reconciles total employer payroll cost (Gross + Employer NSSF + Employer AHL + NITA KES 50/emp) exactly across Saffron Milan, Bio Saff, Cornells, and PetCare.
+                </p>
+              </div>
+              {brandsQ.data?.costAllocation && (
+                <span
+                  className={`rounded-md px-3 py-1 text-[11px] font-bold ${
+                    brandsQ.data.costAllocation.exactReconciled
+                      ? 'bg-emerald-50 text-emerald-800'
+                      : 'bg-red-50 text-red-800'
+                  }`}
+                  data-testid="status-brands-reconciled"
+                >
+                  {brandsQ.data.costAllocation.exactReconciled ? 'EXACT KES RECONCILED' : 'DRIFT DETECTED'}
+                </span>
+              )}
+            </div>
+
+            {brandsQ.data?.costAllocation && (
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 text-xs tabular-nums">
+                <div className="rounded-xl border border-stone-200 bg-[#faf8f5] p-3.5">
+                  <p className="text-[10px] font-bold uppercase text-stone-400">Workforce Gross</p>
+                  <p className="mt-1 font-display text-xl font-bold text-stone-900">
+                    KES {brandsQ.data.costAllocation.totalGrossKes.toLocaleString()}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-stone-200 bg-[#faf8f5] p-3.5">
+                  <p className="text-[10px] font-bold uppercase text-stone-400">Employer NSSF + AHL</p>
+                  <p className="mt-1 font-display text-xl font-bold text-stone-900">
+                    KES {(brandsQ.data.costAllocation.totalEmployerNssfKes + brandsQ.data.costAllocation.totalEmployerAhlKes).toLocaleString()}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-stone-200 bg-[#faf8f5] p-3.5">
+                  <p className="text-[10px] font-bold uppercase text-stone-400">Employer NITA Levy</p>
+                  <p className="mt-1 font-display text-xl font-bold text-stone-900">
+                    KES {brandsQ.data.costAllocation.totalEmployerNitaKes.toLocaleString()}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5">
+                  <p className="text-[10px] font-bold uppercase text-emerald-800">Total Allocated Cost</p>
+                  <p className="mt-1 font-display text-xl font-bold text-emerald-950">
+                    KES {brandsQ.data.costAllocation.sumAllocatedKes.toLocaleString()}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            <div className="mt-4 overflow-x-auto rounded-xl border border-stone-200">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-stone-200 bg-[#f7f4ef] text-[10px] font-bold uppercase tracking-wider text-stone-500">
+                  <tr>
+                    <th className="px-4 py-3">Brand</th>
+                    <th className="px-4 py-3">Cost Centre / Site</th>
+                    <th className="px-4 py-3 text-right">Configured Share (%)</th>
+                    <th className="px-4 py-3 text-right">Normalized (%)</th>
+                    <th className="px-4 py-3 text-right">Allocated Labour Cost (KES)</th>
+                    <th className="px-4 py-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100 tabular-nums">
+                  {(brandsQ.data?.items ?? []).map((brand) => {
+                    const allocRow = brandsQ.data?.costAllocation?.allocations?.find((a) => a.brandId === brand.id);
+                    const currentVal = brandEditShares[brand.id] ?? brand.allocationSharePct;
+                    return (
+                      <tr key={brand.id} className="hover:bg-stone-50/70" data-testid={`row-brand-${brand.code}`}>
+                        <td className="px-4 py-3">
+                          <p className="font-bold text-stone-900">{brand.name} ({brand.code})</p>
+                          <p className="text-[11px] text-stone-500">{brand.category}</p>
+                        </td>
+                        <td className="px-4 py-3 text-stone-600">
+                          <span className="font-mono text-[11px] font-semibold">{brand.costCentre}</span> · {brand.primarySite}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <input
+                            type="number"
+                            min={0}
+                            max={100}
+                            value={currentVal}
+                            onChange={(e) =>
+                              setBrandEditShares((prev) => ({
+                                ...prev,
+                                [brand.id]: Number(e.target.value),
+                              }))
+                            }
+                            className="field ml-auto w-20 min-h-7 py-1 text-right font-mono text-xs"
+                          />
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono text-stone-600">
+                          {allocRow?.normalizedSharePct ?? brand.allocationSharePct}%
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono font-bold text-stone-900">
+                          KES {(allocRow?.allocatedCostKes ?? 0).toLocaleString()}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => void handleSaveBrandShare(brand)}
+                            className="btn btn-secondary min-h-7 px-2.5 text-[11px]"
+                            data-testid={`button-save-brand-${brand.code}`}
+                          >
+                            Update
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: OSH SAFETY INCIDENT REGISTER (KENYA OSHA 2007) */}
+      {tab === 'osh' && (
+        <div className="grid gap-6 lg:grid-cols-[1.35fr_1fr]" data-testid="section-wf-osh">
+          <div className="surface p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+              <div>
+                <h2 className="font-display text-lg font-semibold text-stone-900">
+                  Occupational Safety &amp; Health (OSH) Incident Register
+                </h2>
+                <p className="mt-0.5 text-xs text-stone-500">
+                  Visibility scope: <span className="font-mono font-semibold text-stone-700">{oshQ.data?.scope ?? 'organization'}</span> · Kenya OSHA 2007 near-miss &amp; lost-time log.
+                </p>
+              </div>
+              <span className="text-xs font-semibold text-stone-500 tabular-nums">
+                {(oshQ.data?.items ?? []).length} incident(s)
+              </span>
+            </div>
+
+            <div className="mt-4 space-y-3">
+              {(oshQ.data?.items ?? []).map((inc) => (
+                <article key={inc.id} className="rounded-xl border border-stone-200 p-4 text-xs" data-testid={`card-osh-${inc.incidentNumber}`}>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono font-bold text-[#C71D1D]">{inc.incidentNumber}</span>
+                        <span className="font-bold text-stone-900">{inc.title}</span>
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-stone-500">
+                        {inc.site} · {inc.departmentName} · {inc.category.replaceAll('_', ' ')} · Severity: <strong className="uppercase">{inc.severity}</strong>
+                      </p>
+                    </div>
+                    <span
+                      className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                        inc.status === 'closed'
+                          ? 'bg-emerald-50 text-emerald-800'
+                          : inc.status === 'investigating'
+                            ? 'bg-amber-50 text-amber-800'
+                            : 'bg-red-50 text-red-800'
+                      }`}
+                    >
+                      {inc.status}
+                    </span>
+                  </div>
+                  <p className="mt-2 leading-5 text-stone-600">{inc.description}</p>
+                  <p className="mt-1.5 text-[11px] text-stone-500">
+                    <strong>Immediate containment:</strong> {inc.immediateAction}
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-2">
+                    <span className="text-[11px] text-stone-400 tabular-nums">
+                      Reported by {inc.reportedByName} on {inc.reportedAt.slice(0, 10)}
+                    </span>
+                    {inc.status !== 'closed' && (
+                      <div className="flex gap-2">
+                        {inc.status === 'reported' && (
+                          <button
+                            type="button"
+                            onClick={() => void handleUpdateOshStatus(inc.id, 'investigating')}
+                            className="btn btn-secondary min-h-7 px-2.5 text-[11px]"
+                          >
+                            Start Investigation
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => void handleUpdateOshStatus(inc.id, 'closed')}
+                          className="btn btn-primary min-h-7 px-2.5 text-[11px]"
+                          data-testid={`button-close-osh-${inc.incidentNumber}`}
+                        >
+                          Close Incident
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </article>
+              ))}
+            </div>
+          </div>
+
+          <form onSubmit={handleLogOshIncident} className="surface h-fit space-y-3 p-5 text-xs" data-testid="form-log-osh">
+            <h3 className="font-display text-base font-semibold text-stone-900">
+              Log Workplace Incident / Near-Miss
+            </h3>
+            <label className="block">
+              <span className="label">Incident Title</span>
+              <input
+                required
+                value={oshTitle}
+                onChange={(e) => setOshTitle(e.target.value)}
+                placeholder="e.g. Guard rail sensor fault on Packaging Line 1"
+                className="field"
+                data-testid="input-osh-title"
+              />
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block">
+                <span className="label">Site</span>
+                <select value={oshSite} onChange={(e) => setOshSite(e.target.value)} className="field">
+                  <option value="Nairobi Production Facility">Nairobi Production Facility</option>
+                  <option value="Nairobi Central Logistics Hub">Nairobi Central Logistics Hub</option>
+                  <option value="Mombasa Regional Depot">Mombasa Regional Depot</option>
+                </select>
+              </label>
+              <label className="block">
+                <span className="label">Severity</span>
+                <select value={oshSeverity} onChange={(e) => setOshSeverity(e.target.value as any)} className="field">
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                  <option value="critical">Critical</option>
+                </select>
+              </label>
+            </div>
+            <label className="block">
+              <span className="label">Category</span>
+              <select value={oshCategory} onChange={(e) => setOshCategory(e.target.value as any)} className="field">
+                <option value="near_miss">Near Miss</option>
+                <option value="hazard">Unsafe Condition / Hazard</option>
+                <option value="first_aid">First Aid Case</option>
+                <option value="medical_treatment">Medical Treatment</option>
+                <option value="lost_time">Lost-Time Injury</option>
+              </select>
+            </label>
+            <label className="block">
+              <span className="label">Description</span>
+              <textarea
+                required
+                rows={3}
+                value={oshDescription}
+                onChange={(e) => setOshDescription(e.target.value)}
+                placeholder="Describe what occurred, equipment involved, and witnesses."
+                className="field"
+                data-testid="input-osh-description"
+              />
+            </label>
+            <label className="block">
+              <span className="label">Immediate Containment Action</span>
+              <input
+                value={oshAction}
+                onChange={(e) => setOshAction(e.target.value)}
+                placeholder="e.g. Isolated conveyor switch and tagged hazard tape"
+                className="field"
+              />
+            </label>
+            <button type="submit" className="btn btn-primary w-full text-xs" data-testid="button-submit-osh">
+              Submit OSH Report
+            </button>
+          </form>
         </div>
       )}
 

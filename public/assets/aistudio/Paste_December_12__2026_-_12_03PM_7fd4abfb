@@ -1,0 +1,2002 @@
+# REKKER PEOPLEHR — MASTER ENTERPRISE TRANSFORMATION, PRODUCTION HARDENING & PRODUCT DIFFERENTIATION PROMPT
+
+## 1. YOUR MISSION
+
+You are acting as a principal enterprise software architect, senior full-stack engineer, cybersecurity engineer, database architect, Kenyan HR technology specialist, payroll systems engineer, AI engineer, QA automation engineer and product designer.
+
+Your assignment is to transform the existing repository:
+
+https://github.com/ChristianMuuo/Rekker-Peoplehr
+
+into **Rekker PeopleHR**, a dependable, production-deployable, enterprise-grade Human Capital Management and Workforce Operations platform, designed initially for Rekker Limited in Kenya and architected to support additional organizations in the future.
+
+This is an IMPLEMENTATION assignment.
+
+Do not merely provide recommendations, create documentation describing imaginary functionality, generate attractive dashboards, or produce another implementation roadmap.
+
+Inspect the entire existing repository, implement the necessary changes, repair broken functionality, complete incomplete workflows, connect all relevant modules to real backend services, add missing functionality, execute tests, fix regressions and prepare the product for a controlled commercial demonstration.
+
+Work directly in the available repository workspace.
+
+Do not stop after the initial audit. Continue through the implementation phases until you have completed everything that can reasonably be implemented and verified in the available environment.
+
+If an external credential, service or company decision is unavailable, implement the integration contract, secure configuration, error handling, tests and clearly labelled setup requirements. Never fabricate a successful external integration.
+
+---
+
+# 2. NON-NEGOTIABLE ENGINEERING RULES
+
+### Preserve existing functionality
+
+The repository is already substantial. Do not replace the existing application with a new starter template.
+
+Preserve working functionality, including:
+
+- Employee management.
+- Employee 360-degree profiles.
+- Recruitment.
+- Onboarding.
+- Attendance.
+- Leave management.
+- Payroll.
+- Expenses.
+- Company assets.
+- Performance management.
+- Learning management.
+- Documents.
+- HR cases.
+- Reports and analytics.
+- Employee self-service.
+- Approvals.
+- Audit trail.
+- Workforce ERP.
+- AI and ML preview capabilities.
+- Existing Rekker Trade functionality.
+
+Do not remove existing functional pages merely because their implementation needs improvement.
+
+Preserve the Rekker identity:
+- Primary red: #C71D1D.
+- Neutral warm stone backgrounds.
+- DM Sans / Inter typography.
+- Existing Rekker logo and brand assets.
+- Existing responsive design language.
+
+Do not unnecessarily alter:
+- The official Rekker website.
+- shop.rekker.co.ke.
+- Existing e-commerce functionality.
+- External product catalogues.
+
+PeopleHR should integrate with external Rekker systems through well-defined APIs and adapters rather than duplicating the existing commerce system.
+
+### Technology stack
+
+Retain the existing architecture wherever practical:
+
+- React 19.
+- TypeScript.
+- Vite.
+- Tailwind CSS.
+- Express 5.
+- Node.js 22 LTS-compatible runtime.
+- PostgreSQL.
+- Drizzle ORM.
+- TanStack Query.
+- OpenAPI.
+- Zod.
+- Clerk and/or the established first-party session architecture.
+- Python ML service.
+- Existing AI orchestration implementation.
+
+Do not introduce unnecessary frameworks or duplicate libraries.
+
+### Data integrity
+
+Never use in-memory mock stores as production persistence.
+
+Never silently replace failed database reads with invented business data.
+
+Never claim that an operation succeeded unless the backend confirms success.
+
+Never claim that an AI model, payment integration, notification service or external API is live unless it has been verified.
+
+All company data must be organization-scoped.
+
+All financial operations must be auditable.
+
+All high-impact HR decisions require appropriate human authorization.
+
+---
+
+# 3. PHASE ZERO: FULL REPOSITORY AUDIT
+
+Before editing, inspect the entire repository and establish its current state.
+
+Inspect:
+
+- Every package.json.
+- pnpm-lock.yaml.
+- pnpm-workspace.yaml.
+- Root TypeScript configuration.
+- Frontend configuration.
+- Backend configuration.
+- Database schemas.
+- Every SQL migration.
+- Authentication modules.
+- Authorization middleware.
+- API route implementations.
+- Generated OpenAPI clients.
+- Fallback API implementation.
+- Demo data stores.
+- Payroll engine.
+- Leave engine.
+- Audit implementation.
+- AI orchestration.
+- Python ML service.
+- Vercel configuration.
+- CI workflows.
+- Deployment documentation.
+- Existing tests.
+- Existing branches and open pull requests.
+
+Produce an internal implementation inventory.
+
+For every module identify:
+
+1. Implemented functionality.
+2. Incomplete functionality.
+3. Mock functionality.
+4. Real database functionality.
+5. Broken endpoints.
+6. Missing endpoints.
+7. Missing database relationships.
+8. Authentication requirements.
+9. Authorization requirements.
+10. Test coverage.
+11. Deployment dependencies.
+12. Production risks.
+
+Explicitly distinguish functional features from UI-only representations.
+
+### Git and branch safety
+
+Inspect the current Git branch and working tree before modifying anything.
+
+- Preserve uncommitted work.
+- Never reset the main branch.
+- Never overwrite unrelated work.
+- Create an isolated implementation branch.
+- Inspect the existing open pull request #3 and its changes.
+- Reuse valuable improvements from that branch selectively.
+- Do not merge the entire draft blindly.
+- Resolve the migration collision between existing migration 0008_production_core.sql and the proposed leave migration 0008_leave_management_foundation.sql.
+- Establish one sequential, documented migration history.
+- Do not modify already-applied migration files destructively.
+
+Deliver the audit findings to the engineering log, then proceed directly to implementation.
+
+---
+
+# 4. PHASE ONE: REPAIR BUILD, AUTHENTICATION AND CI
+
+This is the highest-priority engineering task.
+
+## 4.1 Fix the current Node.js authentication failure
+
+The current main branch contains:
+
+const argon2Async = promisify(crypto.argon2);
+
+The current GitHub Actions Node.js 22.23.5 environment reports that crypto.argon2 is undefined.
+
+This causes API tests to crash during module loading.
+
+Implement a supported Argon2id password hashing implementation using an actual compatible dependency.
+
+Requirements:
+
+- Node.js 22 compatibility.
+- Secure random salts.
+- Configurable secure hashing parameters.
+- Constant-time password verification.
+- Standardized hash encoding.
+- Malformed hash rejection.
+- Password upgrade support when the hashing algorithm changes.
+- Comprehensive tests.
+
+Do not silently downgrade password security.
+
+Remove hardcoded universal demo passwords such as RekkerDemo!2026.
+
+Demo credentials must be independently provisioned, restricted to non-production and never used as production credentials.
+
+## 4.2 Repair the authentication architecture
+
+Implement and verify:
+
+- Secure registration or administrator-provisioned account creation.
+- Login.
+- Logout.
+- Password reset.
+- Session expiry.
+- Session revocation.
+- Failed-login rate limiting.
+- Account lockout.
+- Password hashing.
+- CSRF protection.
+- Secure cookie configuration.
+- Authentication state restoration.
+- Membership verification.
+- Employee account linking.
+- Role authorization.
+- Multi-tenant organization isolation.
+
+For cookie authentication:
+
+- Use HttpOnly session cookies.
+- Use Secure cookies in production.
+- Configure SameSite deliberately for the actual deployment topology.
+- Configure CORS with exact trusted origins and credentials.
+- Implement and enforce CSRF validation on state-changing requests.
+- Ensure session identifiers are rotated when appropriate.
+- Never trust a user role supplied by the browser.
+
+If the frontend and API use different origins, explicitly implement credentialed cross-origin requests and compatible cookie settings. Prefer a same-origin API proxy where it can be reliably configured.
+
+## 4.3 Correct demo authentication
+
+The current frontend contains simulated identities for HR administration, managers and employees.
+
+Retain the capability, but make it intentional.
+
+Create three clear demo identities:
+
+1. HR Administrator.
+2. Department Manager.
+3. Employee.
+
+Each must have:
+- A distinct account.
+- Appropriate permissions.
+- A linked fictional employee record where applicable.
+- Organization-scoped records.
+- A clean session.
+- A visible demo indicator.
+
+Visitors must never automatically enter the administrator account without an explicit action.
+
+Public preview credentials must not be embedded as secrets in VITE environment variables. Client-side environment variables are public.
+
+For a publicly hosted demonstration, implement a protected access mechanism using server-side authorization or hosting-provider deployment protection.
+
+A noindex header is not authentication.
+
+## 4.4 Repair production API connectivity
+
+The current Vercel configuration sends /api/* requests to index.html.
+
+Correct this.
+
+Required architecture:
+
+Frontend:
+Vercel-hosted React application.
+
+Backend:
+Separately hosted Express API.
+
+Database:
+PostgreSQL.
+
+Configure a reliable API origin.
+
+Requirements:
+
+- VITE_API_BASE_URL must actually be consumed by the API client.
+- Validate the origin during startup/build configuration.
+- Include credentials where cookie sessions require them.
+- Configure CORS correctly.
+- Never rewrite API errors into the SPA.
+- Never return frontend HTML as a fake API success.
+- Remove production mock fallback.
+- Keep intentional mock fallback only in explicitly isolated non-production preview environments.
+- Display clear backend connection and health status.
+- Implement loading, error and retry states.
+- Never silently display stale synthetic data when the API is offline.
+
+Implement working liveness and readiness endpoints.
+
+Document the actual deployment configuration without inventing the API URL.
+
+## 4.5 GitHub Actions CI
+
+Repair .github/workflows/ci.yml.
+
+Create a complete verification pipeline:
+
+- Install using frozen pnpm lockfile.
+- TypeScript strict checks.
+- Repository-wide linting.
+- Backend unit tests.
+- Authentication tests.
+- Authorization tests.
+- Leave tests.
+- Payroll tests.
+- Database integration tests.
+- Migration smoke tests.
+- Python ML tests.
+- Frontend production build.
+- Backend production build.
+- Browser-based Playwright tests.
+- Security dependency checks.
+
+Provision a disposable PostgreSQL service in CI.
+
+Run actual SQL migrations against it.
+
+Run database-backed tests.
+
+Do not rely exclusively on in-memory tests.
+
+Use dependency and action versions compatible with the declared Node.js and pnpm runtimes.
+
+A successful typecheck alone is insufficient.
+
+Acceptance criterion: all mandatory CI stages pass and the production build completes.
+
+---
+
+# 5. PHASE TWO: DATABASE AND ENTERPRISE ARCHITECTURE
+
+Establish PostgreSQL as the authoritative persistence layer.
+
+Review and improve the Drizzle schemas.
+
+Required database domains:
+
+- Organizations.
+- Users.
+- Memberships.
+- Roles.
+- Permissions.
+- Employee records.
+- Departments.
+- Positions.
+- Employment contracts.
+- Leave policies.
+- Leave requests.
+- Leave balances and ledger.
+- Attendance.
+- Work schedules.
+- Shift assignments.
+- Payroll runs.
+- Payroll items.
+- Payroll deductions.
+- Payroll approvals.
+- Payslips.
+- Expenses.
+- Assets.
+- Documents.
+- Recruitment.
+- Candidates.
+- Onboarding.
+- Performance.
+- Learning.
+- HR cases.
+- Notifications.
+- Audit events.
+- Privacy requests.
+- AI governance.
+- Integrations.
+- Company settings.
+
+## Database quality requirements
+
+Implement:
+
+- Correct primary and foreign keys.
+- Organization-scoped unique constraints.
+- Appropriate indexes.
+- Database transactions.
+- Idempotency keys.
+- Optimistic or pessimistic concurrency controls where necessary.
+- Referential integrity.
+- Soft deletion where legally and operationally appropriate.
+- Historical records for important employee changes.
+- UTC timestamps.
+- Africa/Nairobi date presentation.
+- Monetary values stored in integer minor units or carefully validated decimal types.
+- Migration tracking.
+- Backup and recovery procedures.
+
+Introduce a migration registry so migrations cannot be applied twice accidentally.
+
+Test upgrades from the current schema.
+
+Test restoration from a clean database.
+
+Never drop existing tables or erase business records as a shortcut.
+
+---
+
+# 6. PHASE THREE: COMPLETE CORE HUMAN RESOURCE MANAGEMENT
+
+## 6.1 Employee master data
+
+Build a complete employee management foundation.
+
+Employee information should include:
+
+- Employee number.
+- Names.
+- Contact details.
+- Work email.
+- Department.
+- Job title.
+- Employment type.
+- Employment status.
+- Reporting manager.
+- Work location.
+- Hire date.
+- Probation date.
+- Contract dates.
+- Employment history.
+- Compensation information.
+- Skills.
+- Qualifications.
+- Certifications.
+- Emergency contacts.
+- Documents.
+- Bank and statutory information with strict permissions.
+
+Create a full Employee 360° profile.
+
+The profile must provide:
+
+- Personal information.
+- Employment overview.
+- Reporting relationships.
+- Leave history.
+- Attendance.
+- Payroll history.
+- Performance.
+- Training.
+- Documents.
+- Skills and certifications.
+- Approval history.
+- HR activity timeline.
+
+Support profile changes through authorized workflows.
+
+Sensitive fields must never be returned to unauthorized clients.
+
+## 6.2 Employee lifecycle
+
+Complete the entire employee journey:
+
+Recruitment → Offer → Hiring → Onboarding → Employment → Probation → Confirmation → Role change → Promotion → Transfer → Contract renewal → Exit → Final dues → Offboarding.
+
+Each lifecycle event should:
+
+- Have an owner.
+- Have a date.
+- Have an authorization requirement.
+- Have supporting documents where necessary.
+- Update the correct employee record.
+- Create an audit event.
+- Preserve historical employment information.
+
+Build an employee lifecycle timeline.
+
+## 6.3 Bulk employee imports
+
+Improve CSV import.
+
+Implement:
+
+- File validation.
+- Column mapping.
+- Preview.
+- Duplicate detection.
+- Employee number validation.
+- Email validation.
+- Department mapping.
+- Row-level validation.
+- Error report download.
+- Transaction-safe import.
+- Import history.
+- Reconciliation totals.
+
+Never partially create a large employee import without showing exactly which rows succeeded and failed.
+
+---
+
+# 7. PHASE FOUR: COMPLETE LEAVE MANAGEMENT
+
+This is one of the most important differentiating modules.
+
+Build a genuinely transactional leave system.
+
+## Leave types
+
+Support:
+
+- Annual leave.
+- Sick leave.
+- Maternity leave.
+- Paternity leave.
+- Pre-adoptive leave.
+- Compassionate leave.
+- Unpaid leave.
+- Study leave.
+- Other organization-defined leave.
+
+Use configurable organization policies.
+
+Implement Kenya statutory minimums using official legal sources and jurisdiction-specific effective dates.
+
+Do not treat every statutory entitlement as a fixed number of working days.
+
+Specifically:
+
+- Annual leave must respect the 21-working-day statutory minimum after the relevant service period.
+- Sick leave must model the applicable seven-day full-pay and subsequent seven-day half-pay provisions, eligibility and certificate requirement.
+- Maternity leave must account for the statutory three-month period.
+- Paternity leave must preserve the statutory two-week entitlement.
+- Pre-adoptive leave must model the applicable one-month entitlement and evidence requirements.
+
+The system must distinguish statutory entitlement from company-provided additional benefits.
+
+Every statutory policy must contain:
+
+- Jurisdiction.
+- Applicable legal provision.
+- Source URL.
+- Verification date.
+- Effective date.
+- Unit of entitlement.
+- Statutory minimum.
+- Company entitlement.
+- Review status.
+
+Mark unresolved legal interpretations NEEDS_LEGAL_REVIEW.
+
+## Leave workflow
+
+Implement:
+
+1. Employee application.
+2. Real-time eligibility validation.
+3. Available balance calculation.
+4. Working-calendar calculation.
+5. Leave-overlap prevention.
+6. Manager review.
+7. Manager recommendation.
+8. HR final decision.
+9. Balance deduction.
+10. Employee notification.
+11. Cancellation.
+12. Balance restoration.
+13. Audit record.
+
+The manager must not be confused with the final HR approver.
+
+The requester cannot approve their own application.
+
+## Leave ledger
+
+Implement append-only leave ledger entries.
+
+Each entry must record:
+
+- Employee.
+- Organization.
+- Leave type.
+- Entitlement year.
+- Transaction type.
+- Number of days.
+- Source request.
+- Actor.
+- Timestamp.
+- Reversal reference where applicable.
+
+Prevent duplicate deductions.
+
+Use transactions so the decision, ledger update and audit record cannot become inconsistent.
+
+## Leave coverage intelligence
+
+Build an advanced leave coverage feature.
+
+Before approving leave, show:
+
+- Employees absent.
+- Available headcount.
+- Department capacity.
+- Shift coverage.
+- Critical skills.
+- Pending leave.
+- Conflicting requests.
+- Operational workload.
+
+Provide suggestions for available replacement staff based on skills, qualifications and availability.
+
+These recommendations must remain advisory.
+
+## Calendar support
+
+Support:
+
+- Five-day schedules.
+- Five-and-a-half-day schedules.
+- Six-day schedules.
+- Part-time schedules.
+- Public holidays.
+- Organization holidays.
+- Half-day leave.
+- Fractional leave where policy permits.
+- Cross-year requests.
+- Accrual and anniversary calculations.
+
+## Sick and pre-adoptive documentation
+
+Build secure attachment uploads.
+
+Use private object storage, access-controlled downloads, strict file validation, file size limits and access logging.
+
+Do not store sensitive supporting documents in public frontend directories.
+
+---
+
+# 8. PHASE FIVE: KENYAN PAYROLL ENGINE
+
+Make payroll an accurate, auditable and configurable financial subsystem.
+
+Audit the entire existing Kenya statutory calculation engine.
+
+Do not simply change tax percentages based on assumptions.
+
+Verify all applicable statutory rules against official primary sources at implementation time.
+
+Source documentation should include:
+
+- KRA.
+- NSSF.
+- Social Health Authority.
+- Kenya Law.
+- Affordable Housing Levy legislation and relevant KRA guidance.
+
+Create effective-dated statutory rule configurations.
+
+Support historical payroll calculations using the applicable configuration for the payroll period.
+
+## Statutory components
+
+Model:
+
+- PAYE.
+- NSSF Tier I.
+- NSSF Tier II.
+- SHIF.
+- Affordable Housing Levy.
+- Personal relief.
+- Qualifying insurance relief.
+- Qualifying deductions.
+- Employer contributions.
+- Other approved deductions.
+
+Do not derive qualifying insurance relief from SHIF deductions.
+
+Capture independently verified qualifying insurance premiums and applicable relief limits.
+
+Keep employer deductions/contributions separate from employee deductions.
+
+Implement the correct statutory calculation order.
+
+Do not mix old and new statutory schedules.
+
+## Payroll engine requirements
+
+Create:
+
+- Monthly payroll.
+- Off-cycle payroll.
+- Payroll preview.
+- Payroll validation.
+- Payroll calculation breakdown.
+- Employee-by-employee deductions.
+- Payroll reconciliation.
+- Payroll approval.
+- Payroll finalization.
+- Payslip generation.
+- Payroll register.
+- Statutory reports.
+- Payroll history.
+- Payroll adjustments.
+- Payroll reversals.
+- Exportable bank payment instructions.
+
+Every calculation must be traceable to a specific rule configuration and effective date.
+
+Implement automated golden tests using independently verified sample cases.
+
+Include:
+
+- Zero salary.
+- Salary below and above tax band boundaries.
+- Salary crossing NSSF tiers.
+- Salary with allowances.
+- Overtime.
+- Insurance relief.
+- Employees with deductions.
+- Historical periods.
+- Rounding boundaries.
+
+## Critical payroll safeguards
+
+- Maker-checker separation.
+- No self-approval.
+- No duplicate disbursement.
+- Unique payment references.
+- Transactional payroll finalization.
+- Immutable payroll audit history.
+- Reconciliation before payment.
+- Restricted payslip access.
+- Proper authorization for bank details.
+
+## Payroll experience
+
+Redesign the payroll page around a clear workflow:
+
+1. Select period.
+2. Load employees.
+3. Validate compensation data.
+4. Calculate gross salary.
+5. Calculate statutory deductions.
+6. Review exceptions.
+7. Review payroll totals.
+8. Submit for approval.
+9. Approve using a different authorized account.
+10. Finalize payroll.
+11. Generate payslips and reports.
+
+Payroll must never be marked paid merely because a payroll calculation succeeded.
+
+---
+
+# 9. PHASE SIX: ATTENDANCE AND WORKFORCE OPERATIONS
+
+Build a complete operational attendance module.
+
+Support:
+
+- Clock in.
+- Clock out.
+- Break tracking.
+- Shifts.
+- Overtime.
+- Absence.
+- Late arrivals.
+- Early departure.
+- Attendance correction requests.
+- Manager verification.
+- Monthly attendance summaries.
+- Shift calendars.
+- Working-hour calculation.
+- Leave integration.
+
+Support configurable working schedules.
+
+## Advanced shift scheduling
+
+Create:
+
+- Shift templates.
+- Department rosters.
+- Employee assignment.
+- Shift swapping.
+- Replacement suggestions.
+- Certification validation.
+- Overtime warnings.
+- Attendance exceptions.
+- Shift coverage dashboards.
+
+The system should prevent assignments to employees who lack required or valid qualifications.
+
+Keep all safety-critical assignment restrictions enforced server-side.
+
+## Workforce operations differentiation
+
+Prioritize Rekker's operational environment.
+
+Build an industry-aware workforce operations layer for:
+
+- Manufacturing.
+- Warehousing.
+- Distribution.
+- Logistics.
+- Commercial and field operations.
+
+Support job-specific qualifications, equipment training, safety certification and role readiness.
+
+An employee's qualifications should help managers understand whether a team has the skills needed to run an operation.
+
+---
+
+# 10. PHASE SEVEN: EMPLOYEE SELF-SERVICE EXPERIENCE
+
+Transform the existing SelfServicePage into an excellent employee portal.
+
+Create a personalized employee homepage.
+
+The employee should immediately see:
+
+- Profile completeness.
+- Leave balances.
+- Upcoming leave.
+- Attendance status.
+- Latest payslip.
+- Pending requests.
+- Important notices.
+- Required onboarding tasks.
+- Expiring documents.
+- Upcoming training.
+
+Implement:
+
+## My profile
+
+- Personal details.
+- Emergency contacts.
+- Employment information.
+- Approved profile change requests.
+- Profile documents.
+
+## My leave
+
+- New leave application.
+- Leave balance.
+- Request status.
+- Approval history.
+- Leave calendar.
+- Cancellation requests where permitted.
+
+## My payslips
+
+- Monthly payslip.
+- PDF preview.
+- Secure download.
+- Tax breakdown.
+- Deduction breakdown.
+- Annual P9A where available.
+
+## My attendance
+
+- Attendance history.
+- Clock records.
+- Correction requests.
+- Working hours.
+- Overtime.
+
+## My documents
+
+- Employment contract.
+- Letters.
+- Certificates.
+- Policies.
+- Important HR documents.
+
+## My requests
+
+A unified request tracker showing:
+
+- Request number.
+- Type.
+- Submission date.
+- Current state.
+- Assigned approver.
+- Activity history.
+- Outcome.
+
+Implement responsive mobile-first interaction design.
+
+---
+
+# 11. PHASE EIGHT: APPROVALS, EXPENSES AND ASSETS
+
+## Unified approvals inbox
+
+Build one central approvals experience.
+
+Include:
+
+- Leave.
+- Expenses.
+- Payroll.
+- Salary changes.
+- Employee profile corrections.
+- Attendance corrections.
+- Document approvals.
+- Onboarding approvals.
+- AI-proposed actions requiring human review.
+
+Each item must have:
+
+- Requester.
+- Department.
+- Submission date.
+- Action requested.
+- Supporting documents.
+- Current approval stage.
+- Assigned approver.
+- Decision history.
+- Comments.
+- SLA or overdue status.
+
+Build manager-specific approval queues.
+
+## Expenses
+
+Implement:
+
+- Expense submission.
+- Expense categories.
+- Receipts.
+- Department and cost centre.
+- Manager approval.
+- Finance approval.
+- Reimbursement status.
+- Payment reference.
+- Reports.
+
+## Company assets
+
+Implement:
+
+- Asset registry.
+- Asset categories.
+- Asset allocation.
+- Employee assignment.
+- Asset returns.
+- Maintenance.
+- Warranty expiry.
+- Asset status.
+- Asset audit history.
+
+---
+
+# 12. PHASE NINE: RECRUITMENT, PERFORMANCE AND LEARNING
+
+## Recruitment
+
+Complete the recruitment lifecycle.
+
+Support:
+
+- Job requisitions.
+- Approval before publishing.
+- Candidate applications.
+- Candidate profiles.
+- CV storage.
+- Interview scheduling.
+- Interview scorecards.
+- Shortlisting.
+- Job offer.
+- Hiring.
+- Candidate communication.
+
+AI may help summarize applications and compare job-related skills.
+
+It must not autonomously make final hiring decisions.
+
+Do not make decisions based on protected characteristics.
+
+## Performance management
+
+Implement:
+
+- Performance cycles.
+- Individual objectives.
+- KPIs.
+- Manager reviews.
+- Employee self-assessments.
+- Feedback.
+- Development goals.
+- Historical reviews.
+
+Build department performance summaries.
+
+## Learning management
+
+Support:
+
+- Courses.
+- Enrollment.
+- Mandatory training.
+- Completion.
+- Assessments.
+- Certificates.
+- Skills gap analysis.
+- Expiry reminders.
+
+Connect qualifications and course completions to workforce assignment eligibility.
+
+---
+
+# 13. PHASE TEN: AI AND MACHINE LEARNING DIFFERENTIATION
+
+Do not add artificial AI branding to ordinary CRUD features.
+
+Create useful, grounded AI assistance with proper governance.
+
+Keep all preview functionality accurately labelled.
+
+## AI capability 1: Rekker HR Policy Copilot
+
+Build a policy assistant grounded in approved organizational HR documents.
+
+It should answer questions such as:
+
+- How much annual leave do I have?
+- What is the sick leave process?
+- How do I request maternity or paternity leave?
+- Which documents do I need to submit?
+- Who approves my request?
+
+Requirements:
+
+- Document indexing.
+- Organization-specific document isolation.
+- Retrieval with source references.
+- Permission-aware document retrieval.
+- PII redaction.
+- Prompt injection defence.
+- Source attribution.
+- Confidence indicators.
+- Refusal when no reliable source exists.
+- No cross-organization knowledge leakage.
+
+Never let model output override actual database balances or HR policies.
+
+For an employee's personal leave balance, retrieve the real balance from the API.
+
+## AI capability 2: Workforce Intelligence Assistant
+
+Create an analytical assistant for HR and managers.
+
+It should explain:
+
+- Absenteeism patterns.
+- Department staffing.
+- Overtime distribution.
+- Skill gaps.
+- Upcoming certification expiries.
+- Leave coverage risks.
+- Headcount movement.
+
+All metrics must originate from real, permission-filtered data.
+
+## AI capability 3: HR Document Assistant
+
+Support drafting:
+
+- Employment letters.
+- Confirmation letters.
+- Contract renewal reminders.
+- HR communications.
+- Meeting summaries.
+- Performance review drafts.
+
+Generated content must be editable and require human approval before official publication.
+
+## AI capability 4: Recruitment Assistant
+
+Summarize candidate qualifications and highlight job-related skill matches.
+
+Provide evidence and explain the limitations of the comparison.
+
+## AI capability 5: Workforce Scheduling Assistant
+
+Suggest staffing arrangements based on:
+- Availability.
+- Qualifications.
+- Working hours.
+- Leave.
+- Shift requirements.
+- Operational coverage.
+
+Never override human scheduling authority.
+
+## Predictive ML governance
+
+Inspect the current Python ML models individually.
+
+For every model record:
+
+- Model purpose.
+- Training data requirements.
+- Evaluation status.
+- Model version.
+- Training period.
+- Confidence.
+- Feature lineage.
+- Tenant separation.
+- Known limitations.
+
+If the dataset is insufficient, return INSUFFICIENT_DATA.
+
+Never invent ROC-AUC, F1 scores, model confidence or predictions.
+
+No automated AI/ML tool may independently dismiss, discipline, reject, promote or make another high-impact employee decision.
+
+Build human review and explainability into the workflow.
+
+---
+
+# 14. PHASE ELEVEN: SECURITY AND KENYAN DATA PROTECTION
+
+Implement security according to the actual sensitivity of employee and payroll data.
+
+Review and test:
+
+- Authentication.
+- Authorization.
+- Tenant isolation.
+- Session security.
+- CSRF.
+- XSS.
+- SQL injection.
+- IDOR.
+- Rate limiting.
+- CORS.
+- File upload security.
+- Secret management.
+- PII masking.
+- Encryption.
+- Audit logging.
+- Access revocation.
+- Privilege escalation.
+- Backup protection.
+
+## Confidential HR cases
+
+Strengthen confidentiality.
+
+Only appropriately authorized HR case officers and assigned investigators should see restricted case information.
+
+Separate:
+- General case metadata.
+- Employee-visible information.
+- Investigator notes.
+- Whistleblower details.
+- Restricted evidence.
+
+Never include restricted notes in general employee or manager responses.
+
+Do not rely on hiding frontend controls.
+
+## ODPC readiness
+
+Implement the processes needed to support:
+
+- Data subject access requests.
+- Correction requests.
+- Deletion requests where legally applicable.
+- Processing restrictions.
+- Privacy notices.
+- Retention schedules.
+- Data mapping.
+- DPIAs.
+- Breach response.
+- Access logging.
+- Data export.
+- Secure deletion where permitted.
+- Vendor and subprocessors documentation.
+
+Identify controller/processor responsibilities accurately.
+
+Do not claim ODPC certification or statutory compliance merely because software controls exist.
+
+Prepare privacy documentation for review by the relevant legal and compliance professionals.
+
+---
+
+# 15. PHASE TWELVE: NOTIFICATIONS AND COMMUNICATION
+
+Build an integrated notification engine.
+
+Support:
+
+- In-app notifications.
+- Email notifications.
+- Optional SMS provider adapter.
+- Optional WhatsApp Business provider adapter.
+
+Use notification templates.
+
+Notification events:
+
+- Leave submitted.
+- Leave approved.
+- Leave rejected.
+- Expense submitted.
+- Expense approved.
+- Payroll finalized.
+- New payslip.
+- Contract expiry.
+- Probation review.
+- Certification expiry.
+- Training reminder.
+- Pending approval.
+- Document requiring attention.
+
+Requirements:
+
+- Notification delivery queue.
+- Retry mechanism.
+- Idempotency.
+- Delivery status.
+- User preferences.
+- Audit history.
+
+Do not claim that email or SMS was delivered unless the configured provider confirms it.
+
+---
+
+# 16. PHASE THIRTEEN: INTEGRATION HUB
+
+Create a centralized integration architecture.
+
+Build adapters and configuration screens for:
+
+- Safaricom Daraja.
+- Email providers.
+- SMS providers.
+- Accounting exports.
+- Cloud document storage.
+- Identity services.
+- Rekker external systems.
+- Optional biometric attendance devices.
+
+## M-Pesa
+
+Preserve the existing M-Pesa service, but thoroughly review its security.
+
+Support the following where credentials and permissions allow:
+
+- Sandbox testing.
+- Payroll payment initiation.
+- Unique transaction references.
+- Callback signature or authenticity validation according to provider requirements.
+- Duplicate callback protection.
+- Disbursement state.
+- Timeout and failure handling.
+- Reconciliation.
+
+Never simulate a successful payment as a real payment.
+
+Keep live payment capabilities disabled until credentials and callback endpoints have been tested.
+
+---
+
+# 17. PHASE FOURTEEN: BUSINESS INTELLIGENCE AND EXECUTIVE DASHBOARD
+
+Build a polished executive dashboard that helps company leadership understand workforce operations.
+
+Prioritize actionable insights rather than decorative charts.
+
+KPIs:
+
+- Total headcount.
+- Active employees.
+- New hires.
+- Employee exits.
+- Turnover rate.
+- Absenteeism.
+- Leave utilisation.
+- Pending approvals.
+- Overtime.
+- Payroll cost.
+- Department headcount.
+- Contract expiries.
+- Certification expiries.
+- Training completion.
+- Workforce coverage.
+
+Every metric must have:
+
+- A clear definition.
+- A calculation source.
+- A period.
+- A filter.
+- Appropriate permissions.
+- A drill-down.
+
+Provide:
+
+- Date filters.
+- Department filters.
+- Location filters.
+- Employment filters.
+- Comparison periods.
+- Exportable reports.
+
+Do not present hardcoded sample numbers as company analytics.
+
+Build role-specific dashboards for executives, HR, payroll, finance and line managers.
+
+---
+
+# 18. PHASE FIFTEEN: MAKE REKKER STAND OUT
+
+This is a major product objective.
+
+Do not build another generic HR dashboard.
+
+Position Rekker as a **Kenya-first Workforce Intelligence and Operations Platform**.
+
+Its strongest differentiation should be the connection between people management and real operational requirements.
+
+Implement these capabilities in priority order.
+
+## A. Rekker Workforce Pulse
+
+Create a unified workforce health dashboard.
+
+Combine:
+
+- Headcount.
+- Attendance.
+- Leave.
+- Staffing capacity.
+- Overtime.
+- Skills.
+- Certifications.
+- Contract expiry.
+- Pending approvals.
+
+Present a live operational picture sourced from real organizational records.
+
+## B. Workforce Readiness Engine
+
+Build a distinctive feature that determines whether an operational team has adequate staffing and qualifications.
+
+For example, show:
+
+- Required workers per shift.
+- Available employees.
+- Employees on leave.
+- Required certifications.
+- Expired qualifications.
+- Available replacements.
+- Coverage percentage.
+- Critical staffing risks.
+
+Explain exactly why an assignment is recommended or blocked.
+
+## C. Employee 360° Intelligence
+
+Build a unified timeline of an employee's organizational journey.
+
+Connect:
+
+- Recruitment.
+- Onboarding.
+- Employment.
+- Attendance.
+- Leave.
+- Payroll.
+- Performance.
+- Learning.
+- Documents.
+- Promotions.
+- Transfers.
+- Exit.
+
+Display only the information the signed-in role is allowed to view.
+
+## D. Kenya Compliance Calendar
+
+Build a central compliance calendar with configurable reminders.
+
+Track applicable deadlines and requirements involving:
+
+- PAYE.
+- NSSF.
+- SHIF.
+- Affordable Housing Levy.
+- Contract reviews.
+- Probation.
+- Work permits where applicable.
+- Training certifications.
+- Statutory records.
+
+Use effective-dated rules and official source references.
+
+Label reminders as operational guidance, not legal guarantees.
+
+## E. Rekker HR Command Centre
+
+Build a cross-module action inbox.
+
+A manager or HR director should be able to understand what requires attention without visiting ten different modules.
+
+Show:
+
+- Urgent approvals.
+- Employee cases requiring attention.
+- Payroll exceptions.
+- Overdue tasks.
+- Staffing risks.
+- Expiring records.
+- Unresolved integration failures.
+
+Use role-based filtering.
+
+## F. HR Policy Copilot
+
+A grounded employee-facing policy assistant with approved organizational documents and accurate source references.
+
+## G. Operational skill and certification intelligence
+
+Build a skills inventory connecting:
+
+- Employees.
+- Competencies.
+- Training.
+- Certificates.
+- Validity periods.
+- Job requirements.
+- Shift requirements.
+
+This is especially valuable for manufacturing, warehousing and distribution operations.
+
+## H. Rekker mobile-first employee experience
+
+Improve the entire interface for phones and tablets.
+
+Add PWA support where justified:
+
+- Installable application.
+- Responsive screens.
+- Useful offline read-only access where safe.
+- Clear synchronization.
+- No sensitive offline storage without appropriate protection.
+
+Never allow offline actions to appear approved or finalized before server synchronization.
+
+## I. Enterprise workflow builder
+
+Allow authorized administrators to configure workflows for:
+
+- Leave.
+- Expenses.
+- Recruitment.
+- Onboarding.
+- Salary changes.
+- Document approvals.
+
+Support approval levels, role assignment, escalation, SLA and audit history.
+
+Do not allow arbitrary user-defined rules to bypass authorization controls.
+
+---
+
+# 19. PHASE SIXTEEN: PRODUCT UX AND VISUAL REFINEMENT
+
+Preserve the existing Rekker design identity while bringing the product to a consistent enterprise standard.
+
+Review every screen.
+
+Improve:
+
+- Information hierarchy.
+- Navigation.
+- Empty states.
+- Loading states.
+- Error states.
+- Form validation.
+- Tables.
+- Filters.
+- Search.
+- Modals.
+- Notifications.
+- Mobile layouts.
+- Accessibility.
+- Keyboard navigation.
+
+## Specific improvements
+
+### Dashboard
+
+Use useful operational summaries, not overloaded widget collections.
+
+### Navigation
+
+Organize modules into:
+
+1. Workspace.
+2. People.
+3. Workforce Operations.
+4. Finance and Payroll.
+5. Talent.
+6. Governance.
+7. Intelligence.
+8. Administration.
+
+Only show relevant navigation items to authorized roles.
+
+### Forms
+
+Implement consistent form validation, clear required fields, friendly errors and duplicate-submission prevention.
+
+### Tables
+
+Implement pagination, sorting, filtering, export and useful empty states.
+
+### Status indicators
+
+Use clear statuses:
+- Draft.
+- Pending.
+- Under review.
+- Approved.
+- Rejected.
+- Completed.
+- Overdue.
+- Failed.
+
+Replace raw internal enum labels and technical codes with human-readable presentation text.
+
+### System diagnostics
+
+Keep diagnostics separate from company settings.
+
+Expose:
+- API status.
+- Database status.
+- Authentication status.
+- Background worker status.
+- Integration status.
+- Last successful synchronization.
+- Error correlation ID.
+
+Never disclose secrets or confidential configuration values.
+
+---
+
+# 20. PHASE SEVENTEEN: DEMO AND CUSTOMER READINESS
+
+Create a professional, safe demonstration environment.
+
+It must be separate from production.
+
+Create three working demonstration identities:
+
+1. HR Administrator.
+2. Department Manager.
+3. Employee.
+
+Build an entirely fictional Rekker demo organization.
+
+Prepare:
+- 30–50 sample employees.
+- Five departments.
+- Multiple work locations.
+- Employment records.
+- Sample contracts.
+- Leave requests.
+- Approved leave.
+- Pending leave.
+- Attendance history.
+- Payroll preview records.
+- Employee documents.
+- Training information.
+- Qualifications.
+- Sample approvals.
+
+Use obviously fictional data.
+
+All sample records must have accurate demo labels.
+
+## Demo data reset
+
+Build a protected, idempotent demo reset mechanism.
+
+It must:
+- Restore the baseline fictional dataset.
+- Remove newly created demo transactions.
+- Recalculate sample totals.
+- Avoid affecting real tenants.
+- Require explicit authorization.
+
+## Buyer demonstration workflow
+
+Make the following journey work from beginning to end:
+
+1. HR opens the executive dashboard.
+2. HR opens an employee record.
+3. Employee signs in.
+4. Employee submits leave.
+5. Manager signs in.
+6. Manager reviews the application and operational coverage.
+7. Manager records a recommendation.
+8. HR signs in.
+9. HR approves the leave.
+10. Leave balance updates.
+11. Audit trail records the transaction.
+12. Employee signs in again.
+13. Employee sees the updated status.
+
+Every change must persist when the page reloads and when another authenticated user accesses it.
+
+Demonstrate payroll and sensitive functions only to the extent that they have been independently verified.
+
+---
+
+# 21. PHASE EIGHTEEN: COMPLETE TESTING PROGRAM
+
+Do not mark the project complete because it compiles.
+
+Build a proper verification suite.
+
+## Unit tests
+
+- Payroll calculations.
+- Leave accrual.
+- Leave ledger.
+- Employee lifecycle.
+- Date and calendar calculations.
+- Approval logic.
+- Permissions.
+- Session handling.
+- Encryption.
+- CSV import.
+- Notification retry.
+- Workforce coverage.
+- Integration adapters.
+
+## API tests
+
+Exercise real HTTP requests.
+
+Test both positive and negative authorization cases.
+
+## Database tests
+
+Test:
+
+- Clean database setup.
+- Migration sequence.
+- Seed data.
+- Transactions.
+- Duplicate submissions.
+- Rollbacks.
+- Cross-tenant separation.
+- Referential integrity.
+- Concurrent approval attempts.
+
+## Playwright E2E
+
+Create browser tests for:
+
+- Login.
+- Logout.
+- HR dashboard.
+- Employee management.
+- Employee self-service.
+- Leave submission.
+- Manager recommendation.
+- HR approval.
+- Leave cancellation.
+- Employee payslip access.
+- Payroll review.
+- HR case authorization.
+- Document upload.
+- Role-based access.
+- Mobile viewport.
+
+Test actual API responses.
+
+Do not use static mock fallback as evidence of a successful API workflow.
+
+## Security tests
+
+Include:
+
+- Unauthenticated requests.
+- Invalid sessions.
+- Expired sessions.
+- Unauthorized role.
+- Cross-tenant IDOR.
+- Spoofed user headers.
+- CSRF failures.
+- Malicious uploads.
+- Oversized uploads.
+- Replayed transactions.
+- Duplicate payroll operations.
+- Confidential HR data access.
+
+## Production readiness
+
+Test:
+
+- Build.
+- Startup.
+- Health checks.
+- Readiness checks.
+- Database connectivity.
+- API availability.
+- Error handling.
+- Graceful shutdown.
+- Backup.
+- Database restoration.
+
+---
+
+# 22. PHASE NINETEEN: DEPLOYMENT
+
+Prepare the application for a proper split frontend/backend deployment.
+
+Frontend:
+Vercel.
+
+Backend:
+A suitable Node.js hosting provider.
+
+Database:
+Managed PostgreSQL.
+
+ML service:
+Separate internal Python service when configured.
+
+Implement:
+
+- Environment variable validation.
+- Production secret requirements.
+- Migration runner.
+- Health probes.
+- Graceful shutdown.
+- Logging.
+- Request correlation IDs.
+- Error monitoring.
+- Rate limiting.
+- Security headers.
+- Database connection pool management.
+
+Document all required environment variables in .env.example.
+
+Never commit real credentials.
+
+Never place private secrets in VITE variables.
+
+Do not deploy production using demo mode.
+
+Do not deploy without a verified production database.
+
+Do not mark a migration applied until it has actually succeeded.
+
+If hosting credentials are unavailable, finish the code and deployment configuration, run all available local/CI checks and provide precise deployment instructions.
+
+---
+
+# 23. PHASE TWENTY: DOCUMENTATION AND COMMERCIAL HANDOVER
+
+Create or update the following documents:
+
+1. README.md — professional product and developer introduction.
+2. docs/ARCHITECTURE.md — real system architecture.
+3. docs/API.md — API endpoints and authentication.
+4. docs/DATABASE.md — schema and relationships.
+5. docs/MIGRATIONS.md — ordered migrations and upgrade procedure.
+6. docs/SECURITY.md — security architecture and controls.
+7. docs/COMPLIANCE.md — Kenya statutory implementation notes.
+8. docs/AI_GOVERNANCE.md — model limitations and oversight.
+9. docs/DEPLOYMENT.md — complete hosting instructions.
+10. docs/TESTING.md — verification commands and actual results.
+11. docs/DEMO_SCRIPT.md — five-to-ten-minute buyer demonstration.
+12. docs/ADMIN_GUIDE.md — administrator usage.
+13. docs/EMPLOYEE_GUIDE.md — employee self-service guide.
+14. docs/IMPLEMENTATION_REPORT.md — what was actually implemented.
+15. CHANGELOG.md — meaningful release notes.
+
+Make all documentation reflect actual implementation status.
+
+Do not claim that a feature is complete solely because a document describes it.
+
+---
+
+# 24. EXECUTION ORDER
+
+Work in the following sequence.
+
+## Stage 0: Audit and protect current work
+Inspect all code, Git state, branches and pull requests.
+
+## Stage 1: Stabilize
+Fix Node.js authentication, broken tests, package dependencies and TypeScript issues.
+
+## Stage 2: Production architecture
+Connect the frontend, API, authentication and PostgreSQL.
+
+## Stage 3: Security
+Implement and test authentication, authorization, tenant isolation, CSRF, encryption and privacy protections.
+
+## Stage 4: Core HR
+Finish employee management, employee lifecycle, self-service and documents.
+
+## Stage 5: Leave
+Complete the transactional leave workflow, balances, approvals, ledger and calendar.
+
+## Stage 6: Payroll
+Correct statutory schedules, effective dates, insurance relief, approvals and reporting.
+
+## Stage 7: Operations
+Complete attendance, scheduling, expenses and assets.
+
+## Stage 8: Talent
+Complete recruitment, onboarding, performance and learning.
+
+## Stage 9: Intelligence
+Implement real workforce analytics and grounded AI features.
+
+## Stage 10: Differentiation
+Build Workforce Pulse, Workforce Readiness Engine, HR Command Centre and Kenya Compliance Calendar.
+
+## Stage 11: Product polish
+Improve the entire interface without removing existing useful functionality.
+
+## Stage 12: QA
+Run unit, API, database, security and browser testing.
+
+## Stage 13: Demo and release
+Create a protected fictional demonstration tenant, verify the critical journeys and produce the handover.
+
+---
+
+# 25. STRICT ACCEPTANCE CRITERIA
+
+The implementation is not complete until the following have been addressed.
+
+### Engineering
+- No broken production build.
+- No broken TypeScript checks.
+- No unaddressed critical CI failures.
+- No unsupported authentication runtime calls.
+- No destructive migration shortcuts.
+- No unresolved dependency compatibility problems.
+
+### Authentication
+- Login works.
+- Logout works.
+- Password reset works.
+- Sessions expire correctly.
+- Demo authentication is isolated.
+- Admin, manager and employee have correctly differentiated permissions.
+
+### Database
+- PostgreSQL persists core business records.
+- Migrations apply sequentially.
+- Data survives a restart.
+- Tenant isolation works.
+- Transactions are safe.
+- Duplicate operations are rejected.
+
+### HR
+- Employee records work.
+- Leave submission works.
+- Approval works.
+- Balances update.
+- Audit trail works.
+- Employee self-service works.
+- Documents are private.
+
+### Payroll
+- Statutory configurations are verified.
+- Effective dates work.
+- Insurance relief is separately modelled.
+- Calculations have independent golden tests.
+- Maker-checker is enforced.
+- Payslip and payroll reports are accurate to the approved configuration.
+
+### Operations
+- Attendance works.
+- Shift scheduling works.
+- Leave coverage is calculated.
+- Qualification restrictions work.
+
+### AI
+- Features are truthfully labelled.
+- Real data is permission-filtered.
+- Policy answers have sources.
+- Insufficient evidence is disclosed.
+- Human approval gates work.
+
+### Product
+- Responsive interface.
+- Consistent design.
+- Clear loading and error states.
+- Role-specific navigation.
+- Useful dashboards.
+- Working demo accounts.
+- Repeatable demo reset.
+
+### Release
+- All critical workflows have verified browser tests.
+- Backup and recovery procedures exist.
+- Security configuration is documented.
+- Production deployment is independently verified or explicitly marked pending.
+- No real employee data is exposed through the public demo.
+
+---
+
+# 26. FINAL DELIVERY REPORT
+
+At the end of implementation, provide a detailed report containing:
+
+1. Executive summary.
+2. Repository audit findings.
+3. Files created.
+4. Files modified.
+5. Bugs fixed.
+6. Features completed.
+7. Features enhanced.
+8. New database tables.
+9. New migrations.
+10. New API endpoints.
+11. New AI capabilities.
+12. Security improvements.
+13. Kenya compliance improvements.
+14. UI changes.
+15. Deployment changes.
+16. Actual test results.
+17. CI run links or evidence.
+18. Outstanding external configuration.
+19. Outstanding legal review.
+20. Features that remain preview-only.
+21. Final production readiness assessment.
+22. Exact instructions for testing the product.
+
+For every item, distinguish:
+
+- IMPLEMENTED AND TESTED.
+- IMPLEMENTED BUT NOT INTEGRATION-TESTED.
+- BLOCKED BY EXTERNAL CREDENTIALS.
+- REQUIRES LEGAL REVIEW.
+- FUTURE ROADMAP.
+
+Do not inflate completion percentages.
+
+Provide the exact commands used for testing and the actual output.
+
+Create a clean implementation branch and meaningful commits. Do not push, merge or deploy without the necessary repository or hosting authorization.
+
+---
+
+# FINAL PRODUCT VISION
+
+Rekker PeopleHR must not become just another employee records system.
+
+It should become an intelligent operating layer connecting:
+
+PEOPLE + HR + PAYROLL + ATTENDANCE + LEAVE + SKILLS + OPERATIONS + COMPLIANCE + INTELLIGENCE.
+
+Its defining commercial advantages should be:
+
+1. Kenyan-first employment and payroll workflows.
+2. Strong employee self-service.
+3. Manager and HR approval automation.
+4. Workforce scheduling connected to actual employee skills.
+5. Real-time workforce operational visibility.
+6. Employee lifecycle management.
+7. Auditable and governed HR automation.
+8. Practical AI that answers questions from approved company information.
+9. Enterprise-grade permissions and data protection.
+10. Integration readiness with existing Rekker systems.
+
+The end goal is a cohesive product with dependable business workflows, not a large collection of disconnected features.
+
+Build it to a standard that a real company can evaluate, pilot, implement and confidently expand.
+
+**START WITH THE REPOSITORY AUDIT, FIX THE KNOWN CI FAILURE, AND THEN EXECUTE THE IMPLEMENTATION SEQUENTIALLY. DO NOT STOP AT PLANNING.**

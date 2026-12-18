@@ -4,18 +4,21 @@ import {
   AlertTriangle,
   Calculator,
   CheckCircle2,
+  Download,
+  ExternalLink,
   Eye,
   FileText,
   Layers,
   Plus,
   RefreshCw,
+  SearchCheck,
   Settings2,
   ShieldAlert,
   ShieldCheck,
   Smartphone,
   X,
 } from 'lucide-react';
-import { apiGet, apiPost } from '../lib/api';
+import { apiGet, apiPost, triggerCsvDownload } from '../lib/api';
 import { calculateKenyaPayroll } from '../data/mockStore';
 
 interface PayeBand {
@@ -53,6 +56,29 @@ interface StatutoryRuleConfig {
     personalReliefKes: number;
     bands: PayeBand[];
   };
+  nita?: {
+    employerMonthlyKes: number;
+  };
+  sourceUrl?: string;
+  retrievedAt?: string;
+  verificationStatus?: 'draft' | 'verified' | 'retired';
+  verifiedBy?: string | null;
+  verifiedAt?: string | null;
+}
+
+interface PayrollIntegrityResponse {
+  runId: string;
+  statutorySchedule: string;
+  verificationStatus: string;
+  itemsChecked: number;
+  passed: boolean;
+  issueCount: number;
+  issues: Array<{
+    code: string;
+    severity: string;
+    message: string;
+    affectedEmployeeIds: string[];
+  }>;
 }
 
 interface StatutoryConfigsResponse {
@@ -98,6 +124,8 @@ interface PayrollCalculationResult {
   sha: number;
   housingLevy: number;
   employerHousingLevy?: number;
+  employerNita?: number;
+  helbDeduction?: number;
   taxablePay: number;
   payeBeforeRelief: number;
   personalRelief: number;
@@ -328,6 +356,12 @@ export function PayrollPage() {
     enabled: showJournalModal && Boolean(effectiveRunId),
   });
 
+  const integrityQuery = useQuery<PayrollIntegrityResponse>({
+    queryKey: ['payroll-integrity', effectiveRunId],
+    queryFn: () => apiGet<PayrollIntegrityResponse>(`/api/payroll/runs/${effectiveRunId}/integrity-check`),
+    enabled: Boolean(effectiveRunId),
+  });
+
   const activeRun = runs.find((r) => r.id === effectiveRunId) ?? itemsQuery.data?.run ?? runs[0];
   const payrollItems = itemsQuery.data?.items ?? [];
   const configs = configsQuery.data?.items ?? [];
@@ -357,6 +391,42 @@ export function PayrollPage() {
     void qc.invalidateQueries({ queryKey: ['payroll-anomalies'] });
     void qc.invalidateQueries({ queryKey: ['payroll-calc'] });
     void qc.invalidateQueries({ queryKey: ['payroll-p9a'] });
+    void qc.invalidateQueries({ queryKey: ['payroll-integrity'] });
+  };
+
+  const handleVerifySchedule = async (configId: string) => {
+    setIsMutating(true);
+    try {
+      await apiPost(`/api/payroll/statutory-configs/${configId}/verify`, {});
+      setStatusTone('ok');
+      setStatusBanner('Statutory tax schedule independently verified and cleared for payroll disbursement.');
+      await qc.invalidateQueries({ queryKey: ['statutory-configs'] });
+      invalidatePayrollQueries();
+    } catch (err: unknown) {
+      setStatusTone('error');
+      setStatusBanner(
+        extractErrorMessage(err, 'Verification blocked: author cannot self-verify their own statutory schedule.'),
+      );
+    } finally {
+      setIsMutating(false);
+    }
+  };
+
+  const handleDownloadReturn = async (returnType: string) => {
+    if (!effectiveRunId) return;
+    try {
+      await triggerCsvDownload(
+        `/api/payroll/runs/${effectiveRunId}/returns/${returnType}`,
+        `rekker-${returnType}-${effectiveRunId}.csv`,
+      );
+      setStatusTone('ok');
+      setStatusBanner(
+        `Exported ${returnType.toUpperCase()} CSV draft (# UNVERIFIED PORTAL FORMAT — validate column headers before uploading to KRA iTax / NSSF / SHA / NITA).`,
+      );
+    } catch (err: unknown) {
+      setStatusTone('error');
+      setStatusBanner(extractErrorMessage(err, `Failed to export ${returnType.toUpperCase()} return CSV.`));
+    }
   };
 
   const handleActivateSchedule = async (configId: string) => {
@@ -705,7 +775,45 @@ export function PayrollPage() {
             {activeConfig?.effectiveFrom && (
               <span className="text-stone-400">(Effective {activeConfig.effectiveFrom})</span>
             )}
+            <span
+              className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                activeConfig?.verificationStatus === 'verified'
+                  ? 'bg-emerald-50 text-emerald-800'
+                  : 'bg-amber-50 text-amber-800'
+              }`}
+              data-testid="status-statutory-verification"
+            >
+              {activeConfig?.verificationStatus ?? 'verified'}
+            </span>
+            {activeConfig && activeConfig.verificationStatus !== 'verified' && (
+              <button
+                type="button"
+                disabled={isMutating}
+                onClick={() => void handleVerifySchedule(activeConfig.id)}
+                className="btn btn-secondary min-h-7 px-2.5 text-[11px]"
+                data-testid="button-verify-statutory-schedule"
+              >
+                Verify Schedule
+              </button>
+            )}
           </div>
+          {activeConfig?.sourceUrl && (
+            <p className="flex flex-wrap items-center gap-2 text-[11px] text-stone-500">
+              <span>Citation:</span>
+              <a
+                href={activeConfig.sourceUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1 font-medium text-stone-700 underline hover:text-[#C71D1D]"
+              >
+                {activeConfig.sourceUrl} <ExternalLink size={11} />
+              </a>
+              {activeConfig.retrievedAt && (
+                <span>· Retrieved {String(activeConfig.retrievedAt).slice(0, 10)}</span>
+              )}
+              <span>· Employer NITA: KES {activeConfig.nita?.employerMonthlyKes ?? 50}/emp</span>
+            </p>
+          )}
           {activeConfig && (
             <div className="flex flex-wrap gap-1.5 text-[10px] font-semibold">
               <span className="rounded bg-stone-100 px-2 py-0.5 text-stone-700">
@@ -949,6 +1057,85 @@ export function PayrollPage() {
             </table>
           </div>
         )}
+      </div>
+
+      {/* Pre-Run Integrity Check & Statutory Remittance Returns */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section className="surface p-4 text-xs" data-testid="section-payroll-integrity-check">
+          <div className="flex items-center justify-between border-b border-stone-100 pb-2.5">
+            <div className="flex items-center gap-2 font-bold text-stone-800">
+              <SearchCheck size={15} className="text-[#C71D1D]" />
+              <span>Pre-Run Fraud &amp; Integrity Diagnostics</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void integrityQuery.refetch()}
+              className="btn btn-secondary min-h-7 px-2.5 text-[11px]"
+              data-testid="button-run-integrity-check"
+            >
+              Re-check Run
+            </button>
+          </div>
+          {integrityQuery.data ? (
+            <div className="mt-3 space-y-2 tabular-nums">
+              <div className="flex items-center justify-between">
+                <span>
+                  Status:{' '}
+                  <strong className={integrityQuery.data.passed ? 'text-emerald-800' : 'text-[#C71D1D]'}>
+                    {integrityQuery.data.passed ? 'ALL CHECKS PASSED' : `${integrityQuery.data.issueCount} ISSUE(S) FLAGGED`}
+                  </strong>
+                </span>
+                <span className="text-stone-500">{integrityQuery.data.itemsChecked} employees verified</span>
+              </div>
+              {integrityQuery.data.issues.length === 0 ? (
+                <p className="text-stone-600">
+                  Zero duplicate KRA PIN/National ID blind indices, zero terminated staff, zero negative net pay anomalies.
+                </p>
+              ) : (
+                <div className="space-y-1.5">
+                  {integrityQuery.data.issues.map((issue, idx) => (
+                    <div key={`${issue.code}-${idx}`} className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-900">
+                      <strong>{issue.code}:</strong> {issue.message}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : (
+            <p className="mt-3 text-stone-500">Checking statutory schedule &amp; blind-index uniqueness…</p>
+          )}
+        </section>
+
+        <section className="surface p-4 text-xs" data-testid="section-statutory-returns">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-2.5">
+            <div>
+              <p className="font-bold text-stone-800">Statutory Remittance Returns (CSV Drafts)</p>
+              <p className="text-[11px] text-amber-800">
+                Marked <span className="font-mono font-bold"># UNVERIFIED PORTAL FORMAT</span> — reconcile headers prior to portal upload.
+              </p>
+            </div>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {[
+              { id: 'paye', label: 'PAYE (iTax Draft)' },
+              { id: 'nssf', label: 'NSSF Tier I & II' },
+              { id: 'sha', label: 'SHA / SHIF 2.75%' },
+              { id: 'housing_levy', label: 'Housing Levy (AHL)' },
+              { id: 'nita', label: 'NITA KES 50/Emp' },
+              { id: 'p9_summary', label: 'P9A Summary CSV' },
+            ].map((ret) => (
+              <button
+                key={ret.id}
+                type="button"
+                onClick={() => void handleDownloadReturn(ret.id)}
+                className="btn btn-secondary min-h-8 px-2.5 text-[11px]"
+                data-testid={`button-return-${ret.id}`}
+              >
+                <Download size={12} /> {ret.label}
+              </button>
+            ))}
+          </div>
+        </section>
       </div>
 
       {/* Statutory Audit Checks */}

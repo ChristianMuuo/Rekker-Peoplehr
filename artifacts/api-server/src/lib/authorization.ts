@@ -1,4 +1,32 @@
 import type { MembershipRecord } from "@workspace/db";
+import {
+  detectSodConflicts,
+  getRoleGrantProfile,
+  getRolePermissions,
+  getRoleScope,
+  hasAnyPermission,
+  hasPermission,
+  PERMISSIONS,
+  ROLE_PERMISSION_MAP,
+  SCOPE_TYPES,
+  SOD_CONFLICT_RULES,
+  type PermissionKey,
+  type ScopeType,
+} from "@workspace/authz";
+
+export {
+  detectSodConflicts,
+  getRoleGrantProfile,
+  getRolePermissions,
+  getRoleScope,
+  hasAnyPermission,
+  hasPermission,
+  PERMISSIONS,
+  ROLE_PERMISSION_MAP,
+  SCOPE_TYPES,
+  SOD_CONFLICT_RULES,
+};
+export type { PermissionKey, ScopeType };
 
 export const PEOPLEOS_ROLES = {
   employee: "employee",
@@ -152,12 +180,49 @@ export function hasModulePermission(
 }
 
 /**
+ * Resolves all multi-hop direct + indirect reports below `managerEmployeeId` safely
+ * (prevents infinite recursion if an org graph accidentally contains a cycle).
+ */
+export function resolveReportingTreeIds(
+  employees: ReadonlyArray<{ id: string; managerId?: string | null }>,
+  managerEmployeeId: string,
+): Set<string> {
+  const byManager = new Map<string, string[]>();
+  for (const emp of employees) {
+    if (!emp.managerId) continue;
+    const list = byManager.get(emp.managerId) ?? [];
+    list.push(emp.id);
+    byManager.set(emp.managerId, list);
+  }
+
+  const visited = new Set<string>();
+  const queue: string[] = [...(byManager.get(managerEmployeeId) ?? [])];
+
+  while (queue.length > 0) {
+    const current = queue.shift()!;
+    if (current === managerEmployeeId || visited.has(current)) continue;
+    visited.add(current);
+    const children = byManager.get(current);
+    if (children) {
+      for (const childId of children) {
+        if (!visited.has(childId) && childId !== managerEmployeeId) {
+          queue.push(childId);
+        }
+      }
+    }
+  }
+
+  return visited;
+}
+
+/**
  * Enforces object-level authorization when accessing an individual employee profile or 360 view.
- * Prevents horizontal IDOR (employees browsing colleagues) and enforces manager reporting lines.
+ * Prevents horizontal IDOR (employees browsing colleagues) and enforces multi-hop reporting trees.
  */
 export function canReadEmployeeProfile(
   membership: MembershipRecord,
   targetEmployee: { id: string; organizationId?: string; managerId?: string | null },
+  reportingTreeIds?: ReadonlySet<string>,
 ): boolean {
   if (
     targetEmployee.organizationId &&
@@ -181,6 +246,9 @@ export function canReadEmployeeProfile(
     membership.role === PEOPLEOS_ROLES.warehouseSupervisor ||
     membership.role === PEOPLEOS_ROLES.salesManager
   ) {
+    if (reportingTreeIds && reportingTreeIds.has(targetEmployee.id)) {
+      return true;
+    }
     return Boolean(
       membership.employeeId &&
         targetEmployee.managerId &&
@@ -212,4 +280,3 @@ export function canViewSensitiveStatutoryIdentifiers(
     nationalIdAndEmergency: isSelf || isHrAdmin,
   };
 }
-

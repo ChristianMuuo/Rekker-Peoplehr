@@ -10,8 +10,10 @@ import {
 import { resolveAuthMode } from "../config/env";
 import {
   ALL_VALID_ROLES,
+  hasPermission,
   MODULE_PERMISSION_MATRIX,
   PEOPLEOS_ROLES,
+  type PermissionKey,
 } from "../lib/authorization";
 import { resolveSessionFromToken } from "../lib/authService";
 import { logger } from "../lib/logger";
@@ -256,6 +258,7 @@ export async function ensureMembership(
                         : PEOPLEOS_ROLES.hrAdmin);
 
   const headerEmployeeId =
+    demoPermitted &&
     typeof req.headers["x-peopleos-employee-id"] === "string" &&
     req.headers["x-peopleos-employee-id"].trim().length > 0
       ? req.headers["x-peopleos-employee-id"].trim()
@@ -366,6 +369,24 @@ export async function requireRoles(
     res.status(403).json({
       error: "You do not have permission for this action.",
       code: "FORBIDDEN",
+    });
+    return null;
+  }
+  return membership;
+}
+
+export async function requirePermission(
+  req: Request,
+  res: Response,
+  permission: PermissionKey,
+): Promise<MembershipRecord | null> {
+  const membership = await ensureMembership(req, res);
+  if (!membership) return null;
+  if (!hasPermission(membership.role, permission)) {
+    res.status(403).json({
+      error: `Missing required permission: ${permission}`,
+      code: "FORBIDDEN",
+      requiredPermission: permission,
     });
     return null;
   }

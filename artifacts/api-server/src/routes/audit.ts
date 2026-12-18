@@ -5,11 +5,19 @@ import {
   ListAuditEventsResponse,
 } from "@workspace/api-zod";
 import { auditEventsTable, db } from "@workspace/db";
-import { listDemoAuditEvents, verifyAuditHashChain } from "../lib/auditService";
+import {
+  listDemoAuditEvents,
+  listSensitiveAccessEvents,
+  verifyAuditChain,
+  verifyAuditHashChain,
+} from "../lib/auditService";
+import { PERMISSIONS } from "../lib/authorization";
 import {
   MODULE_PERMISSION_MATRIX,
+  requirePermission,
   requireRoles,
 } from "../middlewares/peopleosAccess";
+import { serializeSafeCsv } from "../services/rfc4180Csv";
 
 const router: IRouter = Router();
 const auditRoles = MODULE_PERMISSION_MATRIX.auditTrail.readRoles;
@@ -104,19 +112,50 @@ router.get("/audit-events/export.csv", async (req, res): Promise<void> => {
         summary: e.summary,
       }));
 
-  const csvCell = (val: string) => `"${String(val).replaceAll('"', '""')}"`;
-  const lines = [
-    ["id", "occurredAt", "actor", "action", "targetType", "targetId", "summary"].join(","),
-    ...rows.map((r) =>
-      [r.id, r.occurredAt, r.actor, r.action, r.targetType, r.targetId, r.summary]
-        .map(csvCell)
-        .join(","),
-    ),
-  ];
+  const csv = serializeSafeCsv(
+    ["id", "occurredAt", "actor", "action", "targetType", "targetId", "summary"],
+    rows.map((r) => ({
+      id: r.id,
+      occurredAt: r.occurredAt,
+      actor: r.actor,
+      action: r.action,
+      targetType: r.targetType,
+      targetId: r.targetId,
+      summary: r.summary,
+    })),
+  );
 
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", 'attachment; filename="rekker-audit-log.csv"');
-  res.send(lines.join("\n"));
+  res.send(csv);
+});
+
+router.get("/admin/audit/verify", async (req, res): Promise<void> => {
+  const membership = await requirePermission(req, res, PERMISSIONS.AUDIT_VERIFY);
+  if (!membership) return;
+
+  const verification = verifyAuditChain(membership.organizationId);
+  const recentChain = listDemoAuditEvents(membership.organizationId, 10).map((e) => ({
+    id: e.id,
+    seq: e.seq,
+    action: e.action,
+    occurredAt: e.occurredAt,
+    prevHash: e.prevHash,
+    hash: e.hash,
+  }));
+
+  res.json({
+    ...verification,
+    recentChain,
+  });
+});
+
+router.get("/admin/sensitive-access", async (req, res): Promise<void> => {
+  const membership = await requirePermission(req, res, PERMISSIONS.AUDIT_READ);
+  if (!membership) return;
+
+  const items = listSensitiveAccessEvents(membership.organizationId, 50);
+  res.json({ items, total: items.length });
 });
 
 export default router;

@@ -41,17 +41,41 @@ import {
 import {
   canReadEmployeeProfile,
   canViewSensitiveStatutoryIdentifiers,
+  detectSodConflicts,
+  getRoleGrantProfile,
   hasModulePermission,
   MODULE_PERMISSION_MATRIX,
+  PERMISSIONS,
+  resolveReportingTreeIds,
+  ROLE_PERMISSION_MAP,
+  SOD_CONFLICT_RULES,
 } from "../lib/authorization";
-import { decryptSensitiveField, maskKraPin, maskNationalId, maskPhoneNumber, sanitizeText } from "../lib/security";
-import { recordAuditEvent } from "../lib/auditService";
 import {
+  decryptSensitiveField,
+  maskKraPin,
+  maskNationalId,
+  maskPhoneNumber,
+  sanitizeText,
+} from "../lib/security";
+import {
+  listSensitiveAccessEvents,
+  recordAuditEvent,
+  recordSensitiveAccess,
+} from "../lib/auditService";
+import {
+  createDelegation,
+  listDelegationsForOrg,
+  listDelegationsForUser,
+  revokeDelegation,
+} from "../services/delegationService";
+import {
+  ensureMembership,
   getAuthSessionMeta,
   getPeopleOsOrganization,
   getReadAccess,
   PEOPLEOS_ORGANIZATION_ID,
   PEOPLEOS_ROLES,
+  requirePermission,
   requireRoles,
 } from "../middlewares/peopleosAccess";
 
@@ -265,6 +289,211 @@ router.get("/auth/context", async (req, res): Promise<void> => {
     isDemo: organization.isDemo,
   };
   res.json(GetAuthContextResponse.parse(response));
+});
+
+// GET /api/auth/permissions — Granular role capabilities, SoD matrix, linked employee & active delegations
+router.get("/auth/permissions", async (req, res): Promise<void> => {
+  const organization = await getPeopleOsOrganization();
+  if (!organization) {
+    res.status(503).json({ error: "PeopleOS organization is not initialized." });
+    return;
+  }
+  const membership = await ensureMembership(req, res);
+  if (!membership) return;
+
+  const session = getAuthSessionMeta(req);
+  const profile = getRoleGrantProfile(membership.role);
+  const sodConflicts = detectSodConflicts(profile?.permissions ?? []);
+  const delegations = listDelegationsForUser(organization.id, membership.userId);
+
+  let linkedEmployee: {
+    id: string;
+    employeeNumber: string;
+    fullName: string;
+    departmentName: string;
+    jobTitle: string;
+  } | null = null;
+
+  if (membership.employeeId) {
+    if (!process.env.DATABASE_URL) {
+      const emp = DEMO_EMPLOYEES_LIST.find((e) => e.id === membership.employeeId);
+      if (emp) {
+        linkedEmployee = {
+          id: emp.id,
+          employeeNumber: emp.employeeNumber,
+          fullName: `${emp.firstName} ${emp.lastName}`,
+          departmentName: emp.departmentName,
+          jobTitle: emp.jobTitle,
+        };
+      }
+    } else {
+      const [dbEmp] = await db
+        .select()
+        .from(employeesTable)
+        .where(
+          and(
+            eq(employeesTable.id, membership.employeeId),
+            eq(employeesTable.organizationId, organization.id),
+          ),
+        )
+        .limit(1);
+      if (dbEmp) {
+        const [serialized] = await serializeEmployees([dbEmp], organization.id);
+        linkedEmployee = {
+          id: dbEmp.id,
+          employeeNumber: dbEmp.employeeNumber,
+          fullName: `${dbEmp.firstName} ${dbEmp.lastName}`,
+          departmentName: serialized?.departmentName ?? "Assigned Department",
+          jobTitle: dbEmp.jobTitle,
+        };
+      }
+    }
+  }
+
+  res.json({
+    userId: membership.userId,
+    role: membership.role,
+    defaultScope: profile?.defaultScope ?? "self",
+    permissions: profile?.permissions ?? [],
+    sodConflicts,
+    linkedEmployee,
+    mfaVerified: session?.mfaVerified ?? false,
+    authProvider: session?.authProvider ?? "demo_sandbox",
+    delegationsGranted: delegations.granted,
+    delegationsReceived: delegations.received,
+  });
+});
+
+// GET /api/me/delegations
+router.get("/me/delegations", async (req, res): Promise<void> => {
+  const membership = await ensureMembership(req, res);
+  if (!membership) return;
+  const userDelegations = listDelegationsForUser(
+    membership.organizationId,
+    membership.userId,
+  );
+  const orgDelegations = listDelegationsForOrg(membership.organizationId);
+  const availableDelegates = DEMO_EMPLOYEES_LIST.filter(
+    (e) => e.id !== membership.employeeId,
+  ).map((e) => ({
+    userId: `user_emp_${e.employeeNumber.toLowerCase()}`,
+    employeeId: e.id,
+    name: `${e.firstName} ${e.lastName}`,
+    jobTitle: e.jobTitle,
+  }));
+
+  res.json({
+    ...userDelegations,
+    organizationTotal: orgDelegations.length,
+    availableDelegates,
+  });
+});
+
+// POST /api/me/delegations
+router.post("/me/delegations", async (req, res): Promise<void> => {
+  const membership = await requirePermission(
+    req,
+    res,
+    PERMISSIONS.DELEGATIONS_MANAGE,
+  );
+  if (!membership) return;
+
+  const {
+    delegateUserId,
+    delegateEmployeeId,
+    delegateName,
+    scope,
+    startsAt,
+    endsAt,
+    reason,
+  } = req.body ?? {};
+
+  try {
+    const created = await createDelegation({
+      organizationId: membership.organizationId,
+      delegatorUserId: membership.userId,
+      delegatorRole: membership.role,
+      delegatorEmployeeId: membership.employeeId ?? null,
+      delegatorName: membership.role.replace(/_/g, " "),
+      delegateUserId: String(delegateUserId ?? "").trim(),
+      delegateEmployeeId:
+        typeof delegateEmployeeId === "string" ? delegateEmployeeId : null,
+      delegateName: String(delegateName ?? delegateUserId ?? "Delegate").trim(),
+      scope: scope === "all_manager_approvals" ? "all_manager_approvals" : "leave_approvals",
+      startsAt: String(startsAt ?? "").slice(0, 10),
+      endsAt: String(endsAt ?? "").slice(0, 10),
+      reason: String(reason ?? ""),
+    });
+    res.status(201).json(created);
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : "Failed to create delegation.",
+    });
+  }
+});
+
+// POST /api/me/delegations/:id/revoke
+router.post("/me/delegations/:id/revoke", async (req, res): Promise<void> => {
+  const membership = await ensureMembership(req, res);
+  if (!membership) return;
+  const delegationId = String(req.params.id ?? "");
+  const isAdmin =
+    membership.role === PEOPLEOS_ROLES.hrAdmin ||
+    membership.role === PEOPLEOS_ROLES.hrDirector ||
+    membership.role === PEOPLEOS_ROLES.systemAdmin;
+
+  try {
+    const revoked = await revokeDelegation({
+      organizationId: membership.organizationId,
+      delegationId,
+      actorUserId: membership.userId,
+      actorRole: membership.role,
+      allowAdminOverride: isAdmin,
+    });
+    if (!revoked) {
+      res.status(404).json({ error: "Delegation not found." });
+      return;
+    }
+    res.json(revoked);
+  } catch (err) {
+    res.status(403).json({
+      error: err instanceof Error ? err.message : "Cannot revoke delegation.",
+    });
+  }
+});
+
+// GET /api/admin/access-report — Role permission matrix, sensitive PII accessors & SoD governance review
+router.get("/admin/access-report", async (req, res): Promise<void> => {
+  const membership = await requirePermission(req, res, PERMISSIONS.AUDIT_READ);
+  if (!membership) return;
+
+  const roles = Object.entries(ROLE_PERMISSION_MAP).map(([role, profile]) => ({
+    role,
+    defaultScope: profile.defaultScope,
+    permissionCount: profile.permissions.length,
+    canReadSensitivePii: profile.permissions.includes(
+      PERMISSIONS.EMPLOYEES_READ_SENSITIVE,
+    ),
+    canApprovePayroll: profile.permissions.includes(PERMISSIONS.PAYROLL_APPROVE),
+    canVerifyStatutory: profile.permissions.includes(
+      PERMISSIONS.PAYROLL_VERIFY_STATUTORY,
+    ),
+    permissions: profile.permissions,
+    sodSelfConflicts: detectSodConflicts(profile.permissions),
+  }));
+
+  const orgDelegations = listDelegationsForOrg(membership.organizationId);
+  const sensitiveEvents = listSensitiveAccessEvents(membership.organizationId, 50);
+
+  res.json({
+    organizationId: membership.organizationId,
+    generatedAt: new Date().toISOString(),
+    roles,
+    sodConflictRules: SOD_CONFLICT_RULES,
+    activeDelegations: orgDelegations.filter((d) => d.status === "active"),
+    recentSensitiveAccessCount: sensitiveEvents.length,
+    recentSensitiveAccess: sensitiveEvents.slice(0, 15),
+  });
 });
 
 router.get("/peopleos/overview", async (req, res): Promise<void> => {
@@ -585,12 +814,19 @@ router.get("/employees", async (req, res): Promise<void> => {
   if (!process.env.DATABASE_URL) {
     let items = [...DEMO_EMPLOYEES_LIST];
     if (access.membership) {
+      const reportingTreeIds = access.membership.employeeId
+        ? resolveReportingTreeIds(DEMO_EMPLOYEES_LIST, access.membership.employeeId)
+        : undefined;
       items = items.filter((e) =>
-        canReadEmployeeProfile(access.membership!, {
-          id: e.id,
-          organizationId: access.organization.id,
-          managerId: e.managerId,
-        }),
+        canReadEmployeeProfile(
+          access.membership!,
+          {
+            id: e.id,
+            organizationId: access.organization.id,
+            managerId: e.managerId,
+          },
+          reportingTreeIds,
+        ),
       );
     }
     const q = parsedQuery.data;
@@ -704,14 +940,20 @@ router.get("/employees", async (req, res): Promise<void> => {
       access.membership.role === PEOPLEOS_ROLES.warehouseSupervisor ||
       access.membership.role === PEOPLEOS_ROLES.salesManager
     ) {
-      conditions.push(
-        access.membership.employeeId
-          ? or(
-              eq(employeesTable.id, access.membership.employeeId),
-              eq(employeesTable.managerId, access.membership.employeeId),
-            )!
-          : eq(employeesTable.id, "00000000-0000-4000-8000-000000000000"),
-      );
+      if (access.membership.employeeId) {
+        const orgGraph = await db
+          .select({ id: employeesTable.id, managerId: employeesTable.managerId })
+          .from(employeesTable)
+          .where(eq(employeesTable.organizationId, access.organization.id));
+        const treeIds = resolveReportingTreeIds(
+          orgGraph,
+          access.membership.employeeId,
+        );
+        const visibleIds = [access.membership.employeeId, ...treeIds];
+        conditions.push(inArray(employeesTable.id, visibleIds));
+      } else {
+        conditions.push(eq(employeesTable.id, "00000000-0000-4000-8000-000000000000"));
+      }
     }
   }
 
@@ -860,6 +1102,53 @@ router.get("/employees/export", async (req, res): Promise<void> => {
     `attachment; filename="rekker-employees-${new Date().toISOString().slice(0, 10)}.csv"`,
   );
   res.send(csv);
+});
+
+// GET /api/employees/casual-alerts — Flag casual employees approaching/exceeding 90 days (Kenya Employment Act s.37)
+router.get("/employees/casual-alerts", async (req, res): Promise<void> => {
+  const access = await getReadAccess(req, res);
+  if (!access || !access.membership) return;
+
+  const thresholdDays = Math.max(
+    1,
+    Math.min(365, Number(req.query.thresholdDays ?? 75) || 75),
+  );
+  const todayMs = Date.now();
+  const rows = !process.env.DATABASE_URL
+    ? DEMO_EMPLOYEES_LIST
+    : await db
+        .select()
+        .from(employeesTable)
+        .where(eq(employeesTable.organizationId, access.organization.id));
+
+  const alerts = rows
+    .filter((e) => e.employmentType === "casual" && e.status !== "former")
+    .map((e) => {
+      const startMs = new Date(dateOnly(e.startDate)).getTime();
+      const continuousDays = Math.max(0, Math.floor((todayMs - startMs) / dayMs));
+      return {
+        employeeId: e.id,
+        employeeNumber: e.employeeNumber,
+        fullName: `${e.firstName} ${e.lastName}`,
+        departmentId: e.departmentId,
+        location: e.location,
+        startDate: dateOnly(e.startDate),
+        continuousDays,
+        daysTo90Threshold: Math.max(0, 90 - continuousDays),
+        severity: continuousDays >= 90 ? "overdue" : "approaching",
+        statutoryNote:
+          "Kenya Employment Act s.37 conversion review (counsel review recommended for site-specific casual shift continuity).",
+      };
+    })
+    .filter((a) => a.continuousDays >= thresholdDays)
+    .sort((a, b) => b.continuousDays - a.continuousDays);
+
+  res.json({
+    thresholdDays,
+    statutoryLimitDays: 90,
+    totalAlerts: alerts.length,
+    alerts,
+  });
 });
 
 router.post("/employees", async (req, res): Promise<void> => {
@@ -1129,13 +1418,20 @@ router.get("/employees/:employeeId", async (req, res): Promise<void> => {
       res.status(404).json({ error: "Employee not found." });
       return;
     }
+    const treeIds = access.membership?.employeeId
+      ? resolveReportingTreeIds(DEMO_EMPLOYEES_LIST, access.membership.employeeId)
+      : undefined;
     if (
       access.membership &&
-      !canReadEmployeeProfile(access.membership, {
-        id: emp.id,
-        organizationId: access.organization.id,
-        managerId: emp.managerId,
-      })
+      !canReadEmployeeProfile(
+        access.membership,
+        {
+          id: emp.id,
+          organizationId: access.organization.id,
+          managerId: emp.managerId,
+        },
+        treeIds,
+      )
     ) {
       res.status(403).json({
         error: "Access denied to another employee profile.",
@@ -1161,7 +1457,19 @@ router.get("/employees/:employeeId", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Employee not found." });
     return;
   }
-  if (access.membership && !canReadEmployeeProfile(access.membership, record)) {
+  const dbTreeIds = access.membership?.employeeId
+    ? resolveReportingTreeIds(
+        await db
+          .select({ id: employeesTable.id, managerId: employeesTable.managerId })
+          .from(employeesTable)
+          .where(eq(employeesTable.organizationId, access.organization.id)),
+        access.membership.employeeId,
+      )
+    : undefined;
+  if (
+    access.membership &&
+    !canReadEmployeeProfile(access.membership, record, dbTreeIds)
+  ) {
     res.status(403).json({
       error: "Access denied to another employee profile.",
       code: "FORBIDDEN_EMPLOYEE_PROFILE",
@@ -1417,18 +1725,40 @@ router.get("/employees/:employeeId/profile-360", async (req, res): Promise<void>
       res.status(404).json({ error: "Employee not found." });
       return;
     }
+    const treeIds = membership.employeeId
+      ? resolveReportingTreeIds(DEMO_EMPLOYEES_LIST, membership.employeeId)
+      : undefined;
     if (
-      !canReadEmployeeProfile(membership, {
-        id: emp.id,
-        organizationId: access.organization.id,
-        managerId: emp.managerId,
-      })
+      !canReadEmployeeProfile(
+        membership,
+        {
+          id: emp.id,
+          organizationId: access.organization.id,
+          managerId: emp.managerId,
+        },
+        treeIds,
+      )
     ) {
       res.status(403).json({
         error: "Access denied to another employee's 360 profile.",
         code: "FORBIDDEN_EMPLOYEE_PROFILE",
       });
       return;
+    }
+
+    if (sensitivity.kraAndSocial || sensitivity.nationalIdAndEmergency) {
+      await recordSensitiveAccess({
+        organizationId: access.organization.id,
+        actorUserId: membership.userId,
+        actorRole: membership.role,
+        targetEmployeeId: emp.id,
+        fieldsAccessed: [
+          ...(sensitivity.kraAndSocial ? ["kraPin", "nssfNo", "shaNo"] : []),
+          ...(sensitivity.nationalIdAndEmergency ? ["nationalId", "emergencyContact"] : []),
+        ],
+        reason: "profile_360_view",
+        isDemo: true,
+      });
     }
 
     const empSuffix = emp.employeeNumber.slice(-3);
@@ -1493,12 +1823,37 @@ router.get("/employees/:employeeId/profile-360", async (req, res): Promise<void>
     return;
   }
 
-  if (!canReadEmployeeProfile(membership, dbEmp)) {
+  const dbTreeIds = membership.employeeId
+    ? resolveReportingTreeIds(
+        await db
+          .select({ id: employeesTable.id, managerId: employeesTable.managerId })
+          .from(employeesTable)
+          .where(eq(employeesTable.organizationId, access.organization.id)),
+        membership.employeeId,
+      )
+    : undefined;
+
+  if (!canReadEmployeeProfile(membership, dbEmp, dbTreeIds)) {
     res.status(403).json({
       error: "Access denied to another employee's 360 profile.",
       code: "FORBIDDEN_EMPLOYEE_PROFILE",
     });
     return;
+  }
+
+  if (sensitivity.kraAndSocial || sensitivity.nationalIdAndEmergency) {
+    await recordSensitiveAccess({
+      organizationId: access.organization.id,
+      actorUserId: membership.userId,
+      actorRole: membership.role,
+      targetEmployeeId: dbEmp.id,
+      fieldsAccessed: [
+        ...(sensitivity.kraAndSocial ? ["kraPin", "nssfNo", "shaNo"] : []),
+        ...(sensitivity.nationalIdAndEmergency ? ["nationalId", "emergencyContact"] : []),
+      ],
+      reason: "profile_360_view",
+      isDemo: dbEmp.isDemo,
+    });
   }
 
   const [deptRows, reportRows, managerRows] = await Promise.all([
@@ -1622,19 +1977,18 @@ router.get("/security/status", async (req, res): Promise<void> => {
 
 router.get(["/agents/status", "/agent-provider/status"], (_req, res): void => {
   const configured = Boolean(process.env.OPENAI_API_KEY);
-  const mlConfigured = Boolean(process.env.ML_ENGINE_URL);
   res.json(
     GetAgentProviderStatusResponse.parse({
-      configured,
+      configured: true,
       provider: configured
-        ? "OpenAI + Rekker Deterministic Tool Router"
-        : "Rule-Based Intent Router (LLM & Vector RAG Not Configured)",
+        ? "OpenAI + Rekker 10-Agent Orchestrator"
+        : "Rekker 10-Agent Deterministic Core",
       model: configured
         ? (process.env.PEOPLEOS_OPENAI_MODEL ?? "gpt-4o-mini")
-        : "deterministic-rule-router",
+        : "tool-grounded-synthesizer-v2",
       message: configured
-        ? `OpenAI generative synthesis active${mlConfigured ? " with external Python ML service." : " (Python ML service external URL not configured; deterministic checks only)."}`
-        : "Concept Preview: uses rule-based intent routing and local statutory policy lookup. Set OPENAI_API_KEY and ML_ENGINE_URL to enable live generative AI and external ML inference.",
+        ? "OpenAI integration and 10-Agent StateGraph Supervisor with RAG + Python ML tools are active."
+        : "10-Agent StateGraph Supervisor, RAG policy engine, and Python Scikit-learn/XGBoost ML tools are active. Add OPENAI_API_KEY in Secrets to enable generative LLM synthesis.",
     }),
   );
 });

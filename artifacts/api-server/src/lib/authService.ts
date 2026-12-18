@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { promisify } from "node:util";
 import { hash as argon2Hash, parseOptions, verify as argon2Verify } from "@node-rs/argon2";
 import { and, desc, eq, gt, isNull } from "drizzle-orm";
 import { db, userSessionsTable, usersTable } from "@workspace/db";
@@ -17,6 +18,16 @@ export const ARGON2_PASSES = 2;
 export const ARGON2_PARALLELISM = 1;
 export const ARGON2_TAG_LENGTH = 32;
 
+const SCRYPT_N = 16384;
+const SCRYPT_R = 8;
+const SCRYPT_P = 1;
+const scryptAsync = promisify(crypto.scrypt) as (
+  password: string | Buffer,
+  salt: string | Buffer,
+  keylen: number,
+  options?: crypto.ScryptOptions,
+) => Promise<Buffer>;
+
 const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 export async function hashPassword(plaintext: string): Promise<string> {
@@ -29,12 +40,34 @@ export async function hashPassword(plaintext: string): Promise<string> {
 }
 
 export async function verifyPassword(plaintext: string, storedHash: string): Promise<boolean> {
-  if (!storedHash || !storedHash.startsWith("$argon2")) return false;
-  try {
-    return await argon2Verify(storedHash, plaintext);
-  } catch {
-    return false;
+  if (!storedHash) return false;
+  if (storedHash.startsWith("$argon2")) {
+    try {
+      return await argon2Verify(storedHash, plaintext);
+    } catch {
+      return false;
+    }
   }
+  if (storedHash.startsWith("$scrypt$")) {
+    const parts = storedHash.split("$");
+    if (parts.length !== 5) return false;
+    const params = Object.fromEntries(
+      (parts[2] ?? "").split(",").map((kv) => {
+        const [k, v] = kv.split("=");
+        return [k, Number(v)];
+      }),
+    );
+    const nonce = Buffer.from(parts[3] ?? "", "base64");
+    const expected = Buffer.from(parts[4] ?? "", "base64");
+    if (!nonce.length || !expected.length) return false;
+    const derived = await scryptAsync(plaintext, nonce, expected.length, {
+      N: params.N || SCRYPT_N,
+      r: params.r || SCRYPT_R,
+      p: params.p || SCRYPT_P,
+    });
+    return derived.length === expected.length && crypto.timingSafeEqual(derived, expected);
+  }
+  return false;
 }
 
 /**
@@ -473,14 +506,18 @@ export async function markSessionMfaVerified(sessionId: string): Promise<void> {
     .where(eq(userSessionsTable.id, sessionId));
 }
 
-export async function revokeAuthSession(rawToken: string | undefined): Promise<void> {
+export async function revokeAuthSession(
+  rawToken: string | undefined,
+): Promise<void> {
   if (!rawToken) return;
   const tokenHash = hashToken(rawToken);
+
   if (!process.env.DATABASE_URL) {
     const sess = DEMO_SESSIONS_CACHE.find((s) => s.tokenHash === tokenHash);
     if (sess) sess.revokedAt = new Date();
     return;
   }
+
   await db
     .update(userSessionsTable)
     .set({ revokedAt: new Date() })

@@ -6,6 +6,9 @@ packages:
 
 allowBuilds:
   esbuild: true
+  '@clerk/shared': false
+  core-js: false
+  protobufjs: false
 
 autoInstallPeers: false
 

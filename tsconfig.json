@@ -4,7 +4,13 @@
   "files": [],
   "references": [
     {
+      "path": "./lib/authz"
+    },
+    {
       "path": "./lib/db"
+    },
+    {
+      "path": "./lib/metrics"
     },
     {
       "path": "./lib/api-client-react"

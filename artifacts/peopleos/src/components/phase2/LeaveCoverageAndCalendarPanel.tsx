@@ -12,12 +12,20 @@ import {
   Info,
   List,
   Lock,
+  Plus,
   ShieldCheck,
   Sparkles,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
-import { apiGet, apiPost } from '@/lib/api';
+import { apiDelete, apiGet, apiPost } from '@/lib/api';
+
+interface HolidayItem {
+  date: string;
+  name: string;
+  sourceNote?: string;
+}
 
 export interface LeaveCalendarEntry {
   id: string;
@@ -90,8 +98,11 @@ export function LeaveCoverageAndCalendarPanel({
 
   // Modals state
   const [calModalOpen, setCalModalOpen] = useState(false);
+  const [holidayModalOpen, setHolidayModalOpen] = useState(false);
   const [selectedEntry, setSelectedEntry] = useState<LeaveCalendarEntry | null>(null);
   const [saving, setSaving] = useState(false);
+  const [holidaySaving, setHolidaySaving] = useState(false);
+  const [holidayError, setHolidayError] = useState<string | null>(null);
 
   const monthParam = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}`;
 
@@ -112,6 +123,13 @@ export function LeaveCoverageAndCalendarPanel({
     queryKey: ['work-calendars'],
     queryFn: () => apiGet<{ orgTimezone?: string; items: any[] }>('/api/peopleos/work-calendars'),
   });
+
+  // Query Kenya public holidays
+  const holidaysQuery = useQuery({
+    queryKey: ['leave-holidays'],
+    queryFn: () => apiGet<{ holidays: HolidayItem[]; total: number; editableNote: string }>('/api/leave/holidays'),
+  });
+  const holidays = holidaysQuery.data?.holidays ?? [];
 
   // Query department coverage
   const coverageQuery = useQuery({
@@ -302,8 +320,42 @@ export function LeaveCoverageAndCalendarPanel({
       setCalModalOpen(false);
       qc.invalidateQueries({ queryKey: ['work-calendars'] });
       qc.invalidateQueries({ queryKey: ['leave-calendar'] });
+      qc.invalidateQueries({ queryKey: ['leave-holidays'] });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleAddHoliday = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setHolidaySaving(true);
+    setHolidayError(null);
+    const fd = new FormData(e.currentTarget);
+    try {
+      await apiPost('/api/leave/holidays', {
+        date: String(fd.get('date') ?? ''),
+        name: String(fd.get('name') ?? '').trim(),
+        sourceNote: String(fd.get('sourceNote') ?? '').trim() || undefined,
+      });
+      setHolidayModalOpen(false);
+      void qc.invalidateQueries({ queryKey: ['leave-holidays'] });
+      void qc.invalidateQueries({ queryKey: ['work-calendars'] });
+      void qc.invalidateQueries({ queryKey: ['leave-calendar'] });
+    } catch (err) {
+      setHolidayError(err instanceof Error ? err.message : 'Unable to save public holiday.');
+    } finally {
+      setHolidaySaving(false);
+    }
+  };
+
+  const handleDeleteHoliday = async (date: string) => {
+    try {
+      await apiDelete(`/api/leave/holidays/${date}`);
+      void qc.invalidateQueries({ queryKey: ['leave-holidays'] });
+      void qc.invalidateQueries({ queryKey: ['work-calendars'] });
+      void qc.invalidateQueries({ queryKey: ['leave-calendar'] });
+    } catch (err) {
+      setHolidayError(err instanceof Error ? err.message : 'Unable to delete holiday.');
     }
   };
 
@@ -362,14 +414,27 @@ export function LeaveCoverageAndCalendarPanel({
             </div>
 
             {canManageSettings && (
-              <button
-                type="button"
-                onClick={() => setCalModalOpen(true)}
-                className="btn btn-secondary min-h-8 px-3 text-xs"
-                data-testid="button-configure-work-calendar"
-              >
-                <Clock size={13} /> Configure Work Calendar
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHolidayError(null);
+                    setHolidayModalOpen(true);
+                  }}
+                  className="btn btn-secondary min-h-8 px-3 text-xs"
+                  data-testid="button-add-kenya-holiday"
+                >
+                  <Plus size={13} /> Add Holiday
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCalModalOpen(true)}
+                  className="btn btn-secondary min-h-8 px-3 text-xs"
+                  data-testid="button-configure-work-calendar"
+                >
+                  <Clock size={13} /> Configure Work Calendar
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -684,8 +749,8 @@ export function LeaveCoverageAndCalendarPanel({
         </div>
       </section>
 
-      {/* ── Department Coverage & Statutory Section ──────────────────────────── */}
-      <div className="grid gap-3 lg:grid-cols-2">
+      {/* ── Department Coverage, Kenya Holidays & Statutory Section ─────────── */}
+      <div className="grid gap-3 lg:grid-cols-3">
         <div className="surface p-4 text-xs">
           <div className="flex items-center gap-2 font-semibold text-stone-800">
             <Users size={15} className="text-[#C71D1D]" /> Team Minimum Cover &amp; Shift Presence
@@ -696,7 +761,7 @@ export function LeaveCoverageAndCalendarPanel({
 
           <div className="mt-3 space-y-2">
             {(coverageQuery.data?.departments ?? coverageQuery.data?.items ?? []).map((c: any) => {
-              const total = c.activeHeadcount ?? c.totalHeadcount ?? 1;
+              const total = c.activeHeadcount ?? c.totalHeadcount ?? c.activeCount ?? 1;
               const available = c.availableCount ?? total;
               const onLeave = c.onLeaveOrScheduledCount ?? c.onLeaveCount ?? 0;
               const pct = Math.round((available / Math.max(total, 1)) * 100);
@@ -723,6 +788,42 @@ export function LeaveCoverageAndCalendarPanel({
           </div>
         </div>
 
+        <div className="surface p-4 text-xs" data-testid="card-kenya-holidays">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 font-semibold text-stone-800">
+              <CalendarDays size={14} className="text-[#C71D1D]" /> Public Holidays ({holidays.length})
+            </div>
+            <span className="text-[10px] font-medium text-stone-400">Kenya / Editable</span>
+          </div>
+          <div className="mt-2 max-h-40 space-y-1.5 overflow-y-auto pr-1 tabular-nums">
+            {holidays.map((h) => (
+              <div key={h.date} className="flex items-center justify-between gap-2 border-b border-stone-100 pb-1 last:border-0">
+                <div className="min-w-0">
+                  <span className="font-mono text-[11px] font-semibold text-stone-700">{h.date}</span>
+                  <span className="ml-2 text-stone-600">{h.name}</span>
+                </div>
+                {canManageSettings && (
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteHoliday(h.date)}
+                    className="text-stone-400 hover:text-[#C71D1D]"
+                    aria-label={`Remove ${h.name}`}
+                    data-testid={`button-delete-holiday-${h.date}`}
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                )}
+              </div>
+            ))}
+            {holidays.length === 0 && (
+              <p className="text-stone-500">No holidays loaded.</p>
+            )}
+          </div>
+          {holidayError && (
+            <p className="mt-2 text-[11px] text-[#9b1c1c]">{holidayError}</p>
+          )}
+        </div>
+
         <div className="rounded-2xl border border-[#ead4b1] bg-[#fbf3e4] p-4 text-xs text-[#6f5a30]">
           <div className="flex items-center gap-2 font-bold">
             <ShieldCheck size={16} /> Kenya Statutory Leave &amp; Privacy Governance
@@ -741,6 +842,83 @@ export function LeaveCoverageAndCalendarPanel({
           </p>
         </div>
       </div>
+
+      {/* ── Add / Update Public Holiday Modal ───────────────────────────────── */}
+      {holidayModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/40 p-4 backdrop-blur-[2px]"
+          onClick={() => setHolidayModalOpen(false)}
+          data-testid="dialog-add-holiday"
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-4 flex items-center justify-between">
+              <h3 className="font-display text-lg font-semibold text-stone-900">
+                Add / Update Public Holiday
+              </h3>
+              <button
+                type="button"
+                onClick={() => setHolidayModalOpen(false)}
+                className="btn btn-ghost min-h-8 px-2"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <form onSubmit={handleAddHoliday} className="space-y-3 text-xs">
+              <label className="block">
+                <span className="label">Holiday Date (YYYY-MM-DD)</span>
+                <input
+                  type="date"
+                  name="date"
+                  required
+                  className="field font-mono"
+                  data-testid="input-holiday-date"
+                />
+              </label>
+              <label className="block">
+                <span className="label">Holiday Name</span>
+                <input
+                  name="name"
+                  placeholder="e.g. Eid-ul-Fitr (Gazetted)"
+                  required
+                  className="field"
+                  data-testid="input-holiday-name"
+                />
+              </label>
+              <label className="block">
+                <span className="label">Gazette / Source Note (Optional)</span>
+                <input
+                  name="sourceNote"
+                  placeholder="Kenya Gazette Notice"
+                  className="field"
+                />
+              </label>
+              {holidayError && (
+                <p className="text-xs text-[#9b1c1c]">{holidayError}</p>
+              )}
+              <div className="flex justify-end gap-2 border-t border-stone-100 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setHolidayModalOpen(false)}
+                  className="btn btn-secondary"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={holidaySaving}
+                  className="btn btn-primary"
+                  data-testid="button-save-holiday"
+                >
+                  {holidaySaving ? 'Saving…' : 'Save Holiday'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* ── Entry Detail Drawer / Modal ───────────────────────────────────────── */}
       {selectedEntry && (

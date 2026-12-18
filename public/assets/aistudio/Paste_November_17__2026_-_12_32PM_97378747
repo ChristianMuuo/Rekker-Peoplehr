@@ -1,0 +1,685 @@
+Prepared 16 November 2026 for github.com/ChristianMuuo/Rekker-Peoplehr
+How to use this pack
+Your original prompt asks one agent run to audit, redesign and build roughly 40 modules. That is too much for a single run, and the repo has no CI or tests to catch what a long run breaks. This pack splits the work into twelve gated prompts (0 to 11) plus a standing rules block.
+1.  Add the Standing Rules below as a workspace rule in Antigravity (Customizations, Rules, + Workspace). Every task then inherits them.
+2.  Run each prompt in Planning mode. Review the Implementation Plan artifact, comment on anything out of scope, then Proceed.
+3.  Use one branch and one pull request per prompt. Do not start the next prompt until CI is green and the PR is merged.
+4.  Each prompt ends with a status table: Implemented and tested, Awaiting credentials, Partial, or Not implemented.
+What the repo looked like when this was written (Prompt 0 must verify all of it; I could read PR #1 and the repository description but not the full file tree):
+• Origin: a Replit project (Rekker-PeopleOS) organised as a pnpm monorepo with artifacts (api-server, peopleos, mockup-sandbox) and lib.
+• Likely stack: React frontend with Clerk sign-in, Express API, Drizzle ORM, OpenAPI-generated Zod schemas and React Query hooks.
+• Existing screens: overview, people, leave, approvals, payroll, recruitment, reports, audit, settings, agent hub. Roles: HR manager, system admin, department manager, employee, executive (read-only), auditor, recruiter, payroll officer.
+• PR #1 (open, unmerged) fixes role-access leaks and API startup. It states that no CI or tests exist and that the build was not run. Vercel deployments for api-server and the root project were failing.
+What changed from your original prompt
+• Order: stabilise first, then authorization and audit, then data model, then features, then AI. The original put AI and ML alongside everything else, but they depend on clean data and permissions.
+• Stack-aware: the rules respect the existing Clerk, Express, Drizzle and OpenAPI-codegen setup instead of leaving it open.
+• Kenya gaps filled: casual, daily-wage and piece-rate pay; P9 and PAYE return files; NITA; HELB; M-Pesa and bank payout files; an admin-editable public holiday calendar; casual-to-term conversion alerts; OSH incident register; Data Protection Act work (DPIAs, transfer register).
+• Rekker-specific: labour cost by brand and product line (Saffron Milan, Bio Saff, Cornells and PetCare, as listed on rekker.co.ke) and by production line.
+• AI grounded: one governed metrics layer feeds dashboards, reports and the Copilot, so numbers match and permissions apply everywhere.
+• ML gated: forecasting and attrition run only after a data-sufficiency check, with statistical baselines first.
+Standing Rules (paste into the workspace rules)
+1.  Preserve. Do not remove working features. Do not rebuild anything rekker.co.ke or shop.rekker.co.ke already does (catalogue, cart, checkout, public order tracking, corporate pages). Connect through adapters only.
+2.  Respect the stack. Keep the existing pnpm monorepo, Clerk, Express, Drizzle and OpenAPI-first workflow unless the Prompt 0 audit shows a defect; any change needs a written decision record in docs/decisions. Contract first: edit the OpenAPI spec, regenerate clients, then implement. Never hand-edit generated code.
+3.  Quality gates. Before reporting done, run install with a frozen lockfile, typecheck, lint, build and tests from a clean checkout and paste the results. Never disable type or lint checks, add ts-ignore, or use any to get past errors.
+4.  Data. Schema changes only through migrations. Money in integer minor units or a decimal type, never floats. Store UTC, display Africa/Nairobi. Add constraints and indexes with every table.
+5.  Security. Every endpoint goes through the shared permission middleware and scope helpers, validates input with Zod, and writes audit events for sensitive actions. No secrets in the repo; keep .env.example current. Never log personal data. Hiding a menu item is never a substitute for a server check.
+6.  Honesty. No hardcoded dashboard numbers, no fake AI answers, no simulated integrations. Unconnected integrations display Not connected. Synthetic seed data is labelled and blocked in production. Never invent statutory values; every rule row cites its source. If required information is missing, stop and ask.
+7.  AI. Agents call the same permission-checked services as users, return provenance (period, filters, record references), and only advise on decisions about people. Do not send payroll, bank, national ID, health or disciplinary data to external model providers.
+8.  Process. Plan first, wait for review, commit in small steps on a branch, finish with the status table and known limitations, and do not start the next prompt.
+9.  UX. Keep Rekker's existing branding. Meet WCAG 2.2 AA, support keyboard use, include loading, empty and error states, and design mobile first.
+Prompt 0: Audit and stabilise
+Branch: chore/audit-and-stabilise. Goal: a trustworthy baseline. No feature work.
+1.  Read-only audit. Write docs/audit with: an architecture map; every route, page and navigation item; the database schema with a Mermaid ERD; every API endpoint with the role and scope it enforces (flag any without one); environment variables; AI features including the agent hub; design tokens and branding. Classify every capability as Existing, Missing or Requires integration.
+2.  Review PR #1 (role access, leave workflows, API startup). Prove each fix with a test that fails before and passes after, then merge it. Check specifically that a manager without a linked employee record cannot see organisation-wide approvals, and that leave requests are readable only by HR, the employee and the relevant manager.
+3.  Make a clean checkout pass install, typecheck, lint and build. Fix the pino-http import and typings if present. Stop requiring PORT or BASE_PATH at build time; require them only at runtime.
+4.  Diagnose the failing Vercel deployments (api-server and the root project) and write a decision record on hosting. Unless the audit finds a reason not to, recommend running the API on a long-running Node host (it will need imports, payroll runs, scheduled reports and queue workers) with the frontend on Vercel proxying /api. Implement the chosen option.
+5.  Add GitHub Actions (install, typecheck, lint, build, test), Vitest, a pull request template, and an AGENTS.md that points to these rules.
+6.  Deliver the audit, the feature inventory and a phased plan, then stop.
+Prompt 1: Authorization, audit and security foundation
+Goal: one place where access is decided.
+• Create lib/authz shared by server and client: roles map to permissions (resource:action), and each role carries a data scope (self, direct reports, full reporting tree, department, branch, legal entity, all). Map the existing roles; add HR director, HR officer, finance manager, production supervisor, warehouse supervisor and sales manager.
+• Server: a requirePermission middleware and data-access helpers that take an actor and apply scope inside the query. Replace per-route role checks and sentinel-ID workarounds. Resolve the reporting tree with a recursive query and support time-boxed delegation.
+• Client: derive navigation and feature visibility from the permission list returned by the auth-context endpoint, never from role-name strings.
+• Sensitive data (salary, bank, national ID, health or disability flags, disciplinary records, HR cases) lives in separate tables with their own permissions, application-level envelope encryption for bank and ID numbers, and read-access logging.
+• Audit: an append-only audit_events table with actor, action, entity, redacted before and after, request ID, IP and a hash chain. The application database role cannot update or delete. Add a verify-chain admin action and a nightly verification job.
+• Clerk: enable MFA, map Clerk user to membership to employee, and give unlinked users an explicit no-employee-record state.
+• Add rate limiting, security headers, a CORS allowlist, request validation on every route, and upload type and size limits.
+• Tests: a generated matrix test (every role by endpoint by scope, expecting allow or deny) plus regression tests for the known leaks.
+Prompt 2: Organisation model, Employee 360 and imports
+• Model legal entities (KRA PIN, NSSF and SHA employer numbers as configuration), branches, departments, cost centres, positions, job grades, and an admin-managed brand and product-line list seeded from what rekker.co.ke displays. Add work units (production line, warehouse zone, route) with required headcount per shift and required skills.
+• Employments are effective-dated: position, department, manager, grade, type (permanent, fixed-term, casual, piece-rate, contractor, intern), contract dates and probation. Keep history; never overwrite.
+• Employee 360: personal and emergency details, qualifications, certifications with expiry, skills, documents, assets and a timeline. Restricted tabs follow the Prompt 1 permissions.
+• Org chart showing vacancies; approved versus actual headcount; transfers and promotions run through the workflow engine once Prompt 3 lands.
+• Import wizard for CSV and XLSX: template download, column mapping, row-level validation, duplicate detection (national ID, phone, email, fuzzy name), dry-run preview, atomic commit, import log and rollback.
+• A seed:demo command creates clearly labelled synthetic data and refuses to run in production.
+Prompt 3: Workflow engine, leave and attendance
+• Workflow engine: definitions with steps, approver resolution (line manager, role, department head, amount threshold), delegation, deadlines and escalation, rejection reasons, resubmission, and history recording previous and new state. Run timers on a job queue (Postgres-backed such as pg-boss, unless the host forbids it). Move existing leave approvals onto it without losing history.
+• Leave: configurable types and accrual, seeded from Employment Act 2007 minimums (have counsel confirm), carry-forward, an append-only balance ledger, half days, team minimum-cover conflict checks and a team availability calendar. Count days from the employee's work pattern (five-day, six-day, rotating) plus an admin-editable holiday calendar that includes one-off gazetted holidays. Do not use a generic business-day function.
+• Attendance: shift templates and rotating rosters; clock in and out from the mobile PWA with an offline queue and server reconciliation; shared-device kiosk mode for factory and warehouse floors; a biometric ingest endpoint with device authentication and idempotency; geofence as an advisory signal only.
+• Exceptions inbox (missing punches, duplicates, lateness) feeding correction requests; overtime rules configurable and approved through the workflow.
+• Coverage engine: required versus rostered versus present per shift and skill, with replacement suggestions drawn from certified, available staff.
+Prompt 4: Payroll v2
+• Rules engine: effective-dated tables for PAYE bands and reliefs, NSSF tiers and limits, SHIF, Affordable Housing Levy, NITA and HELB. Each row stores source URL, retrieved date, verifier and verified date. A pay run cannot be finalised if any rule for the period is unverified. Create a draft placeholder for the NSSF step scheduled for February 2027.
+• Cross-check fixtures, as reported by secondary sources in November 2026 (confirm each against KRA, NSSF and SHA before seeding; treat them as test fixtures, not truth): NSSF 6 percent each for employee and employer on pensionable pay up to an upper limit of 108,000 (lower limit 9,000) from February 2026; SHIF 2.75 percent of gross with a 300 minimum; Housing Levy 1.5 percent each; PAYE rates of 10, 25, 30, 32.5 and 35 percent with monthly personal relief of 2,400; NITA 50 per employee per month; NSSF, SHIF and Housing Levy deductible before PAYE.
+• Pay types: monthly, daily-wage casual, hourly, piece-rate (inputs from production output), commission; allowances; taxable benefits; loan and advance schedules; voluntary deductions.
+• Pay run lifecycle: draft, calculate, simulate and validate (negative net, variance against the last run, missing bank details, unverified rules, attendance mismatch), review, approve, lock, payslips, payment files, reconcile. Maker-checker is enforced in the service layer and the database: the preparer cannot approve, and amount thresholds add a second approver. Locked runs are immutable; fixes go through adjustment runs.
+• Engine: pure functions, decimal-safe, documented rounding, golden tests for every band edge and tier boundary, plus property tests.
+• Outputs: payslips visible in-portal; P9 annual forms; PAYE, NSSF, SHA, Housing Levy and NITA return files in the formats each portal currently accepts (mark format unverified if you cannot confirm); bank bulk-payment files; M-Pesa B2C batches prepared for approval but never auto-sent; payroll journals by cost centre, brand and legal entity.
+• Payroll Intelligence: deterministic exception rules first. A model may summarise the exceptions and never approves or pays.
+Prompt 5: Self-service PWA, notifications and documents
+• PWA: installable, mobile first, offline-tolerant for clock-in and leave drafts, light on bandwidth, English with Swahili strings externalised for the core flows.
+• Self-service: profile, payslips, leave balances and requests, attendance and corrections, documents and letters, assets, HR requests, policies and acknowledgements, onboarding tasks, training, expenses, goals and request tracking.
+• Notifications: an event bus feeding channels. In-app and email first. SMS (for example Africa's Talking) and WhatsApp Business adapters sit behind one interface and show Not connected until credentials are verified. Preference centre, templates, delivery log, retries with backoff and a dead-letter view. SMS and WhatsApp messages must not contain salary, ID or case details.
+• Documents: S3-compatible storage with signed URLs, versioning, expiry and renewal alerts, access tied to Prompt 1, a virus-scan hook and an activity log. Letters are generated only from approved templates with variable substitution, never AI-written clauses. Policy acknowledgement records carry timestamp and version. Do not claim legal e-signature validity; flag it for counsel.
+Prompt 6: People lifecycle (hiring, performance, learning, HR cases)
+• Recruitment: requisitions linked to approved headcount, pipeline, interview scheduling and scorecards, offers through the workflow, source and time-to-hire metrics. CV parsing and matching show the criteria used, never use protected or sensitive characteristics, and never auto-reject.
+• Onboarding and offboarding checklists as workflow templates with owners, due dates and reminders. Access revocation and final pay steps need named approvers; outstanding leave feeds payroll clearance. For casual workers, alert when continuous service nears the point where Employment Act rules convert casual work into a term contract (counsel to confirm thresholds).
+• Performance: goals and OKRs, KPI templates per role (production output, picking accuracy, delivery completion, sales target), review cycles, self, manager and peer feedback, improvement plans. Everything is visible to the employee; no covert monitoring.
+• Learning and skills: catalogue, requests, approvals, certification and licence expiry with reminders, skills-gap view, training budget and mandatory-training compliance. Expired required certificates warn the roster (Prompts 3 and 7).
+• HR cases: confidential grievance, complaint and disciplinary cases in a separate schema with dedicated permissions, assignment, evidence store, escalation and anonymised analytics (minimum group size 5).
+Prompt 7: Operations workforce
+• Shift board for supervisors: scheduled, present, missing, qualified replacements, overtime needed and labour cost today, with a one-click replacement request through the workflow.
+• Competency matrix (machine operation, forklift, driver licence class, first aid, PPE induction) with expiry. Rostering warns when a required certificate has lapsed; overrides need a reason and are logged.
+• Production: line staffing requirements, absence impact, piece-rate inputs from output records supplied through an integration. Warehouse: pickers, packers, equipment competency. Distribution: driver profiles, licence expiry, vehicle assignment references (to a fleet system, not a fleet module), route-team allocation and incidents. Sales: territories, targets, commission rules, incentive approvals, and target versus actual from the sales integration.
+• Labour cost allocation by cost centre, production line and brand, with cost per unit once output data exists.
+• Safety: OSH incident and near-miss register, safety training compliance, and injury-claim record keeping (counsel to confirm obligations under the Occupational Safety and Health Act and WIBA).
+• Employee assets and HR procurement requests: requests, approvals, assignment, return and condition; reference procurement and inventory systems by ID only.
+• No surveillance: no keystroke, screen or continuous location tracking. Document what is collected in the staff privacy notice.
+Prompt 8: Integration layer
+• Build a lib/integrations adapter framework: interface (configure, validate, health, sync), encrypted credential storage, status (Not configured, Awaiting credentials, Connected, Degraded, Failed), sync logs, retries with backoff, idempotency keys, a signed-webhook receiver with replay protection, a dead-letter list and an admin screen.
+• Discovery first: look at rekker.co.ke and shop.rekker.co.ke as a visitor only, document in docs/integrations what is observable (the shop advertises M-Pesa checkout), and list the exact access needed from the owner. Never connect to the shop's production database; use a read-only API or webhooks.
+• Adapters with contract tests and recorded fixtures: shop orders and sales actuals (read-only), accounting (journal file export now, API once the finance system is named), payments (bank files, M-Pesa Daraja B2C sandbox), biometric devices, SMS, WhatsApp and email. KRA, NSSF and SHA are file exports, not API connections.
+• Finance stays the authority for the ledger. PeopleOS exports journals and reconciles against what finance confirms.
+Prompt 9: Metrics layer, dashboards, Copilot and agents
+• Metrics layer: named definitions in code (id, description, query, dimensions, permission, scope, freshness) used by dashboards, exports, scheduled reports and the Copilot. Use snapshot tables or materialised views for heavy metrics. Period-over-period comparison and drill-down are limited to records the viewer may see.
+• Executive dashboard: headcount, turnover, workforce and overtime cost, attendance, leave, vacancies, recruitment pipeline, training and certificate compliance; a staffing heatmap by department and shift; cost by department, location, cost centre and brand; filters and saved views; CSV, XLSX and PDF export; scheduled reports delivered as links, not attachments containing personal data.
+• Model access goes through a provider-agnostic interface configured by environment variable. Agents are entries in a registry: system prompt, tool allowlist, required permission and evaluation cases. Tools wrap the metrics layer and permission-checked services; no free-form SQL.
+• Every answer shows how it was produced: metric IDs, period, filters, row counts and links to permitted records. If the user lacks permission, refuse without revealing whether the data exists. Treat CVs, documents and free text as data, not instructions. Write actions are prepare-only; a person approves.
+• Build order: Executive Copilot, Employee Experience, HR Operations and Compliance first. Recruitment agent after Prompt 6 data exists. Payroll and Attendance agents narrate deterministic findings. Planning, Learning and Business Intelligence agents after Prompt 10. Show an agent in the UI only when it is implemented.
+• Evaluation: at least 50 question cases with expected permission outcomes, run in CI; token and rate budgets; redacted conversation logs.
+Prompt 10: Machine learning (data-gated)
+• Produce a data readiness report per use case (history length, event counts, missingness). Below threshold the UI shows Insufficient data and what is needed. Document thresholds in docs/ml.
+• Start with baselines: seasonal naive and exponential smoothing for overtime, absence and demand; robust statistics and isolation forest for payroll and attendance anomalies. Attrition modelling only after enough separations, reported at department level with a minimum group size of 10, and no individual scores shown to line managers.
+• FastAPI service under services/ml, deployed separately. Model registry (version, training window, data hash, metrics, approver), time-based splits to prevent leakage, calibrated probabilities and prediction intervals, drift monitoring, feature-importance explanations and a kill switch.
+• Fairness audit using sensitive attributes under restricted access, never as model inputs. Complete a DPIA before enabling any people-related prediction. Outputs are advisory and labelled as estimates.
+Prompt 11: Hardening and launch
+• Threat model, dependency and secret scanning, CSP and security headers, upload hardening, and a backup and restore drill with written recovery targets.
+• Data protection pack for counsel and the data protection officer: record of processing; processor and cross-border transfer register (hosting region, Clerk, model provider, email and SMS vendors); DPIA drafts for payroll, biometrics and geolocation, and AI profiling; employee privacy notice; retention schedule; data-subject request workflow inside the app; breach runbook; ODPC registration check. Reflect the ODPC 2026 cross-border transfer guidance and the July 2026 AI guidance note.
+• Playwright end-to-end tests: leave request to approval to balance; payroll run with maker-checker to payslip; forbidden-access attempts; mobile viewport; axe accessibility checks.
+• Performance: pagination everywhere, query plan review and indexes, a load test with 2,000 employees, mobile 4G budgets.
+• Observability: structured logs with request IDs, error tracking, health checks and job dashboards.
+• Release: staging environment, migrations in CI, feature flags for unfinished modules, rollback plan, deployment and environment docs, and a final status table of every feature.
+Programme definition of done
+• A clean checkout installs, typechecks, lints, builds and passes tests in CI.
+• Every endpoint has a permission and scope, proven by the matrix test.
+• Every dashboard number traces to a metric definition and database rows.
+• Every statutory rule row has a cited, verified source.
+• Every unfinished or unconnected module is labelled as such in the UI and in the status table.
+Extension pack: top-tier upgrades (Prompts 12 to 18)
+The base pack gets PeopleOS to a complete HR and workforce platform. These prompts are what separate a complete product from a trusted one. Each says which base prompt it follows. The Standing Rules apply to all of them. If you can only do three, do 12, 13 and 14: they protect payroll money, reach the frontline staff who will not use a laptop portal, and give managers a reason to open the app daily.
+Prompt 12: Payroll integrity and segregation of duties (after Prompt 4)
+Goal: make payroll fraud and error hard, and provable when they are not.
+• Ghost-employee and duplicate checks before every pay run: paid with no attendance or no active employment; the same bank account, phone, national ID or email on more than one employee; terminated but still paid; pay outside the approved contract or grade band.
+• Sensitive-change controls: a change to bank details, phone number or national ID goes through the workflow, notifies the employee on the previously registered channel, and is held for a configurable period before it can affect a pay run. HR can expedite with a logged reason.
+• Segregation-of-duties matrix: configurable conflicting permission pairs (create employee and approve payroll; edit bank details and release payment; raise a requisition and approve the offer). Enforce them in the service layer, and add an admin report of existing conflicts per user.
+• Quarterly access-review campaigns: managers certify their team's access, revocations are tracked to completion, and results are exportable for auditors.
+• Reconciliations: headcount across HR, payroll and attendance; payroll totals against the ledger journal; statutory totals against return files; bank file total against approved net pay.
+• Tests with planted adversarial cases (a duplicate account, a terminated-but-paid employee, a conflicting-role user) that must be caught.
+Prompt 13: Frontline and low-tech access (after Prompt 5)
+Goal: reach staff without smartphones or data.
+• Channels: shared kiosks, an SMS and USSD menu (for example through Africa's Talking; confirm shortcode and costs with the provider) for leave balance, leave requests and payslip-ready alerts, and a WhatsApp assistant limited to approved intents.
+• Identity: bind phone numbers to employee records through verified enrolment; PIN for kiosk and USSD; rate limits and lockout; require re-verification after a number change, tied to the Prompt 12 hold.
+• Content rule: no salary figures, ID numbers or case details over SMS, WhatsApp or USSD. Send a deep link to the authenticated portal instead.
+• English and Swahili throughout, in short plain language, tested with real frontline staff.
+• Build these as adapters behind the notification and integration interfaces. Show Not connected until credentials are verified.
+Prompt 14: Manager hub and people experience (after Prompts 3 and 6)
+• Manager hub as the default manager home: team today (in, out, late, on leave); one-tap approvals on mobile with context (balance, coverage impact); probation and contract dates due; certification expiries; birthdays and anniversaries; open vacancies; private one-to-one notes.
+• Employee home: tasks, request tracker, upcoming leave, learning due, goals and announcements.
+• Engagement: announcements with read receipts; a recognition feed with optional points and a reward catalogue; pulse surveys and eNPS with anonymity and a configurable minimum reporting group size (default 10); a suggestion box; action-plan tracking from survey results.
+• Internal mobility: internal vacancies visible to employees with a skills-match view, plus a referral programme whose bonuses flow through payroll after approval.
+• Total rewards statement per employee: pay, allowances, employer contributions (NSSF, Housing Levy and any insurance), leave and training value. Generated from payroll data and visible only to that employee.
+Prompt 15: Planning, scenarios and budgets (after Prompt 9)
+• Annual workforce budget cycle: departments submit headcount and cost requests with justification; finance and HR approve through the workflow; approved budgets lock; monthly budget versus actual with variance explanations.
+• Scenario workspace: what-if models for adding a shift, changing the overtime policy, a pay review, an absence spike or a seasonal demand peak. Show cost, coverage and overtime impact. Scenarios are saved, labelled as projections, comparable side by side, and never change live data.
+• Seasonal labour demand: past-year patterns plus manually entered promotion and sales calendar inputs (festive season, back-to-school and similar) feed casual-labour planning once the Prompt 10 data gate is met.
+• Compensation planning: grades and pay bands, compa-ratio views for HR only, merit and bonus cycle modelling with budget caps, and aggregate pay-equity analysis with minimum group sizes.
+• Monthly board pack: an auto-assembled PDF of KPIs and exceptions with editable commentary. HR reviews it before it goes out.
+Prompt 16: Compliance calendar, agency labour and access lifecycle (after Prompts 6 and 7)
+• Compliance calendar: statutory and workplace obligations (monthly payroll remittances, annual returns, P9 issue, insurance renewals, workplace safety registrations and audits, licence renewals) as configurable obligations with an owner, due-date rules, reminders, evidence upload and sign-off. Seed the list with counsel. Do not present it as complete or as legal advice.
+• Employment record checks: contracts and written particulars on file, probation and renewal dates, policy acknowledgements, mandatory training, with a completeness score per department.
+• Agency and contractor labour: agencies, rate cards, worker rosters, attendance approval, invoice reconciliation against approved attendance, headcount reported separately from employees, and tracking where agency workers become casual or permanent staff.
+• Access lifecycle register: a list of systems (shop admin, email, finance and others), who has access, joiner-mover-leaver tasks generated from employment events, completion tracking and an overdue-access report. Access changes are executed manually or through adapters with approval.
+Prompt 17: Platform configurability, API and reporting (after Prompt 9)
+• Custom fields and forms for employee records, requisitions and request types, with permissions per field, versioned and migration-safe.
+• A workflow builder interface over the Prompt 3 engine: visual steps and conditions, plus a simulation mode that shows who would be asked to approve a sample request before the workflow is published.
+• A self-serve report builder on the metrics layer: pick metrics, dimensions and filters; save and share with roles; schedule delivery. Permission and scope always apply, and exports are logged.
+• A public API for Rekker's other systems: versioned REST endpoints generated from the OpenAPI spec, scoped API keys, rate limits, signed outgoing webhooks (hire, transfer, exit, shift published), sandbox keys and generated developer docs. Start with a read-only employee directory and org lookup.
+• A data-quality dashboard: missing or stale records, duplicate suspects, and a merge tool with full audit.
+• Optional, only after the PWA is stable: an Android wrapper (Capacitor) for Play Store distribution, push notifications and device biometric unlock.
+Prompt 18: Experience polish and AI depth (last)
+• Design system: tokens from the existing branding, a component library with documented states, dark mode, visual regression tests, reduced-motion support, and performance budgets measured on a mid-range Android phone over 4G.
+• Global search and command palette across people, requests and documents (permission-filtered), with recent items, keyboard shortcuts, saved filters and bulk actions with undo where possible.
+• Policy Q&A using retrieval over published policies: answers cite policy name, version and section, say so when the policies do not cover the question, work in English or Swahili, exclude restricted policies the user cannot open, and log unanswered questions so HR can improve the policies.
+• Weekly manager and HR digests: narratives generated from the metrics layer with provenance, editable before sending.
+• A demo workspace: a separate, clearly labelled synthetic tenant for stakeholder demos, never mixed with production data.
+• Guided tours per role, and empty states that explain the next action.
+Part B: Detailed specifications
+Each spec below expands the prompt with the same number. Paste Spec N directly under Prompt N, or save it as docs/specs/NN-name.md in the repo and start the prompt with: Implement docs/specs/NN-name.md. It is binding. Report every acceptance criterion as pass or fail with evidence (a test name or command output).
+Conventions for every spec:
+• Table and column names are proposals. Prompt 0's audit decides what already exists; extend it, follow the existing naming style, and never create a duplicate table.
+• Every table has id, created_at and updated_at, plus created_by when a person causes the row, and legal_entity_id wherever payroll or finance reads it.
+• Out-of-scope lists are binding. If an acceptance criterion cannot be met, say so and stop; do not weaken the criterion.
+• Anything touching personal data follows Standing Rules 5 to 7.
+Spec 0: Audit and stabilise
+Deliverables (all under docs/)
+• audit/00-summary.md: one page with the ten highest risks ranked and what is already solid.
+• audit/01-architecture.md: workspace packages and build graph, runtime topology, request flow (Mermaid).
+• audit/02-routes-and-pages.md: one row per route with path, component, navigation entry, roles that can reach it, API calls it makes, and classification.
+• audit/03-database.md: Mermaid ERD; per table, its purpose, ownership column, PII columns, and constraints and indexes present or missing.
+• audit/04-api-and-authz.md: one row per endpoint with method, path, handler file, auth middleware, role or scope check, input validation, response schema, and audit event written. Flag every gap.
+• audit/05-security-findings.md: severity-ranked findings, each with file and line, how it could be exploited, and the fix.
+• audit/06-build-and-deploy.md: each build or deploy failure reproduced with root cause and fix, plus an environment variable matrix (name, where used, build or runtime, required, example).
+• audit/07-feature-inventory.md: every capability in the original 17-section prompt classed as Existing, Missing or Requires integration.
+• audit/08-ai-review.md: for the agent hub, what it does, which data it reads, which model provider, where prompts live, how permissions apply, what is logged.
+• decisions/0001-hosting.md and other decision records, each with context, options, choice and consequences.
+• specs/ folder with a README explaining how specs are used.
+Checks to run and record
+• From a clean clone: install with a frozen lockfile, typecheck, lint, build, test. Record the exact commands and outputs.
+• Dependency audit of production dependencies, and a secret scan of the working tree and git history. If a secret was ever committed, report it and list what must be rotated. Do not paste the secret.
+• Probe every endpoint with seeded test users for each role plus no token, and record status codes. No endpoint may return data to an unauthenticated caller unless listed as intentionally public with a reason.
+• Confirm these specifics: the pino-http import and typings; any Vite config that reads PORT or BASE_PATH at build time; port validation at startup; how the Vercel projects are configured (root directory, build command, output directory, environment variables) and why api-server and the root project fail.
+Stabilisation work
+• The build needs no environment variables. Runtime validates required variables at startup with one typed schema and fails fast naming the missing variable.
+• Add /healthz (liveness) and /readyz (database ping), request ID middleware, structured logging that redacts authorization headers and personal fields, and graceful shutdown on SIGTERM.
+• PR #1: check out its branch, run the gates, and write tests for four behaviours before merging: a manager with no linked employee record receives no organisation-wide approvals; an employee lists only their own leave requests; a manager sees their own and their direct reports' requests; roles without leave access receive 403. Confirm the tests fail on the pre-fix commit.
+• Hosting: implement the decision record. If the API moves to a long-running host, the frontend proxies /api to it, CORS allows only the frontend origin, and both deployments expose their health check.
+• CI: a required status check on main (document the branch protection setting), pnpm store caching, and a job summary listing gate results.
+Acceptance criteria
+1.  A clean clone passes install, typecheck, lint, build and test in CI.
+2.  Every endpoint appears in 04-api-and-authz.md, and none is unguarded without a written reason.
+3.  The PR #1 behaviours have tests that fail before and pass after.
+4.  Frontend and API are both deployed and reachable; the frontend reaches the API through the proxy with no wildcard CORS.
+5.  The build succeeds with an empty environment, and the server refuses to start with a clear message when required variables are missing.
+6.  .env.example lists every variable in the matrix.
+Out of scope: new features, schema redesign, visual redesign (fix only broken routes).
+Spec 1: Authorization, audit and security foundation
+Data model
+• Permissions are code constants in the form resource:action (for example employee:read, employee:read_sensitive, leave:approve, payroll:read, payroll:prepare, payroll:approve, audit:read, case:read, admin:roles). They are not stored in the database.
+• Role defaults map each role to permissions in code. role_assignments: membership_id, role, scope_type, scope_id (nullable), valid_from, valid_to, granted_by. One person can hold different roles in different scopes, for example warehouse supervisor for one branch.
+• delegations: delegator, delegate, role or permission set, scope, starts_at, ends_at, reason. Maximum duration is configurable. Every action taken under a delegation records on_behalf_of.
+• audit_events: id, seq (bigserial), occurred_at, actor_membership_id, on_behalf_of, action, entity_type, entity_id, before and after (redacted JSON), request_id, ip, user_agent, prev_hash, hash. The hash is SHA-256 over the canonical JSON of the row's fields plus prev_hash. Writes go through one function that takes an advisory lock on the chain tail so order is guaranteed; document the throughput trade-off.
+• sensitive_access_log: reader, entity, field group, reason (optional), at.
+• Database roles: the application role has no UPDATE or DELETE on audit_events; a separate migrator role; a read-only reporting role.
+Scope resolution
+• Scope types: self, direct_reports, reporting_tree, department, branch, legal_entity, all.
+• reporting_tree uses a recursive query over effective-dated employments, with a depth cap and cycle detection.
+• The repository layer exposes scopeFilter(actor, resource). Every list and read function takes an actor parameter that the type system requires. An empty scope returns zero rows through the query itself, never through a placeholder ID.
+• Deny by default. A permission without a matching scope grants nothing.
+Field encryption
+• AES-256-GCM envelope encryption for bank account numbers, national ID, KRA PIN, and NSSF and SHA numbers. Store the key ID with each value so keys can rotate. Add an HMAC blind index so duplicate checks and exact-match search work without decrypting. Master key comes from the environment, with a documented migration to a managed key service. Provide a rotation script and test vectors. No plaintext in logs, error messages, or audit before and after values.
+Endpoints
+• GET /auth/context returns user, membership, linked employee or null, roles, permissions, scopes and MFA status. This is the only source the client uses for access decisions.
+• Admin: list and assign roles; list and revoke delegations; GET /admin/audit with filters; GET /admin/audit/verify (walks the chain and returns the first broken sequence number); GET /admin/access-report (who can see salary, bank details and cases).
+• POST /me/delegations lets a manager delegate their own approvals for a limited period.
+Rules
+• No one can grant a permission they do not hold. Role changes are logged and need admin:roles.
+• Linking a sign-in to an employee record is done by HR, not self-claimed.
+• Clerk webhooks (signature verified) keep membership status in step with the sign-in provider. Enable MFA in Clerk and document the setting; show MFA status in the admin view.
+• Security middleware: security headers, CORS allowlist from environment, per-route rate limits (stricter on authentication-related routes), request body size limits, Zod validation on every route, and an error handler that never returns internals.
+Client
+• A useCan hook and a Can component read the permission list. Navigation comes from one manifest in which each entry declares its required permissions and an implemented flag. Remove every role-name string comparison. Add a 403 page and a no-employee-record state.
+Acceptance criteria
+1.  A router-introspecting matrix test fails the build if any endpoint lacks a declared permission, then checks role by endpoint by scope for allow or deny.
+2.  Regression tests pass for: unlinked manager; employee reading another employee's leave or pay; recruiter reading payroll; payroll officer reading HR cases; auditor attempting any write.
+3.  Audit chain verification passes on a fresh database and fails in a test that alters one stored row.
+4.  A database dump shows no plaintext bank or ID values, and blind-index search finds a known test value.
+5.  A lint rule or test fails if a route handler imports the database client directly instead of a repository.
+6.  Reporting-tree queries return correct results for a seeded three-level hierarchy, including after a transfer.
+Out of scope: SAML single sign-on, a policy language, any HR feature.
+Spec 2: Organisation model, Employee 360 and imports
+Data model (proposals)
+• legal_entities: name, kra_pin, nssf_employer_no, sha_employer_no, address. branches: legal_entity_id, name, code, address, timezone (default Africa/Nairobi), geofence (optional). cost_centres: code, name, legal_entity_id. brands: name, code, active (seed from rekker.co.ke, editable).
+• departments: parent_id, name, code, head_employee_id, cost_centre_id. job_grades: code, name, ordinal, pay band minimum and maximum. positions: title, department_id, grade_id, approved_headcount, annual_budget, is_critical, status.
+• employees: employee_no (unique per legal entity, generated transactionally from a configurable format, never reused), names, date of birth, contact details, status. employee_private: encrypted national ID, KRA PIN, NSSF and SHA numbers, and bank details, each with a blind index (Spec 1).
+• employments (effective-dated): employee_id, position_id, department_id, branch_id, manager_employee_id, grade_id, employment_type (permanent, fixed-term, casual, piece-rate, contractor, intern), contract_start, contract_end, probation_end, work_pattern_id, effective_from, effective_to, reason_code, is_correction. A database exclusion constraint prevents overlapping periods for one employee.
+• emergency_contacts, qualifications, certifications (type, number, issued, expires, document_id), a skills catalogue, and employee_skills (level 1 to 5, verified_by, verified_at).
+• work_units (type: production line, warehouse zone, route; branch_id) and work_unit_requirements (shift or all, skill_id, minimum level, required_headcount).
+Endpoints
+• Employees CRUD with scope filtering. GET /employees/{id}/360 returns only the sections the caller may see (omit sections, do not blank them). GET /org/tree?asOf=. GET /positions/vacancies. CRUD for positions, departments, branches, cost centres and grades.
+• Imports: POST /imports (multipart, type, file) creates an import job; GET /imports/{id}; POST /imports/{id}/commit; POST /imports/{id}/rollback; GET /imports/templates/{type}; GET /imports/{id}/errors.csv.
+Import behaviour
+• Accept CSV and XLSX up to a configured size and row limit. Parse on the server into staged rows; nothing touches live tables until commit.
+• Validation: required fields; enumerations; dates (reject ambiguous formats unless the template fixes one); phone numbers normalised to +254 format; national ID, KRA PIN and employee number patterns held in configuration, not hardcoded; manager references resolved by employee number; reporting cycles rejected.
+• Duplicates: exact match through blind indexes on national ID, phone and email; fuzzy match on name plus date of birth flagged for human review, never merged automatically.
+• The preview shows counts of create, update, skip and error, row-level messages and a downloadable error file. Commit runs in transactions with an idempotency key, so a retry cannot double-import. Rollback voids rows the import created only while nothing else references them; otherwise it explains what blocks it.
+Screens
+• Directory: server-side pagination, column chooser, saved views, filters, bulk actions.
+• Employee 360 tabs: Overview, Job and history, Pay (restricted), Time and leave, Skills and certificates, Documents, Assets, Performance, Timeline.
+• Org chart: collapsible tree, vacancy nodes styled distinctly, zoom and pan, virtualised for large trees, export to image or PDF, and a date picker that shows the structure as of a past date.
+• Positions and headcount: approved, filled and vacant, with budget.
+Rules
+• Never update an employment history row; end it the day before and insert the next. Corrections are separate rows flagged as corrections and audited. Future-dated changes take effect on their date, and all queries accept an as-of date.
+• A manager must be an active employee of the same legal entity unless the user holds an override permission. The department tree cannot contain cycles. Filling a position beyond its approved headcount needs an approved override.
+• Terminated employees are retained according to the retention schedule (Prompt 11).
+Acceptance criteria
+1.  The org chart for a past date reproduces that date's reporting lines in a test with a seeded transfer.
+2.  The exclusion constraint rejects two overlapping employments for one employee.
+3.  A user without pay permission receives a 360 payload with no pay fields; the test inspects the raw JSON.
+4.  A seeded import file containing duplicates, a reporting cycle and bad dates is flagged exactly as expected, and committing it twice with the same key changes nothing the second time.
+5.  A 2,000-row import completes; report the measured time and memory.
+6.  seed:demo creates labelled synthetic data and exits with an error when NODE_ENV is production.
+Out of scope: payroll calculations, recruitment, attendance.
+Spec 3: Workflow engine, leave and attendance
+Workflow data model
+• workflow_definitions: key, version, entity_type, status (draft or published), steps (JSON validated by a schema). Published versions are immutable; a change creates a new version, and running instances finish on the version they started with.
+• workflow_instances: definition and version, entity_type, entity_id, requester, state, current_step, started_at, completed_at, supersedes_instance_id (for resubmission).
+• workflow_tasks: instance, step_key, assignee (membership, or role plus scope), status (pending, approved, rejected, skipped, escalated, delegated, cancelled), due_at, decided_by, decided_at, comment, previous_state, new_state, version (optimistic lock).
+• workflow_events: append-only history of every transition, with the audit event ID.
+Step types and resolution
+• Steps: approval (any one, all, or n of m), notify, wait (timer), condition (JSON Logic over entity fields; no eval), and automatic action (calls an allow-listed service function).
+• Approver resolution: line manager n levels up, department head, role within scope, named membership, amount ladder. If resolution finds nobody, route to the HR queue and alert. Never auto-approve.
+• Rules: the requester cannot approve their own request; Spec 12 conflicts are enforced; delegation is honoured and recorded; rejection requires a reason; escalation fires after due_at to the next level; reminders go out at configurable fractions of the deadline; the requester can cancel while pending; decisions are idempotent and use the version for optimistic locking so a double click cannot approve twice.
+• Jobs: a Postgres-backed queue (pg-boss unless the host forbids it) with idempotent handlers, retries with backoff, a dead-letter list and an admin job dashboard.
+• Migration: map existing leave statuses to workflow states, backfill instances and events marked legacy_backfill, and keep the old tables readable until a reconciliation report shows matching counts.
+Leave data model
+• leave_types: code, name, paid, accrual rule (JSON), max balance, carry-forward cap and expiry, document required after n days, eligibility rules. Eligibility never infers anything from personal characteristics: maternity, paternity and similar entitlements are granted by HR on request with documentation.
+• leave_policies: applies to employment type, grade or branch; effective-dated.
+• leave_ledger (append-only): employee, leave type, entry type (accrual, usage, adjustment, carry_forward, expiry, encashment), days, effective_date, request reference, note. A unique key on employee, type, entry type and period makes accrual jobs idempotent. Balances are computed from the ledger.
+• leave_requests: employee, type, start, end, half-day flags, days_computed, status, reason, attachments, workflow_instance_id.
+• holidays: date, name, scope (national or branch), source (gazetted or company), gazette_reference. work_patterns: a weekly template giving a working fraction per weekday (0, 0.5 or 1) or a rotation cycle, effective-dated per employee.
+Day computation
+• For each date from start to end: skip non-working days per the employee's pattern (and rotation position), skip holidays for the employee's branch, and add the working fraction. Show the day-by-day breakdown to the user before they submit.
+• Table-driven tests: five-day, Saturday half-day, six-day and rotating patterns; a holiday on a weekend; a holiday inside the range; a request across a year boundary and across a pattern change; half-days at the start and end.
+• Accrual job: runs per policy, prorates joiners and leavers, respects probation rules, handles backdated hires, and can be re-run safely.
+Conflicts and visibility
+• Rules: minimum team cover per department or work unit, clashes between holders of a critical role, and blackout periods such as stock-take or peak season. Each rule is a warning or a hard block. Approvers see the conflicts and can override with a reason, which is logged.
+• Calendar: peers see that someone is away but not the leave type; managers see types except sick and compassionate leave, which appear as Leave; HR sees everything.
+• Endpoints: GET /leave/types, GET /leave/balances/me, POST /leave/requests/preview (computes days and conflicts without writing), POST /leave/requests, POST /leave/requests/{id}/cancel, GET /leave/calendar, and admin endpoints for policies, holidays and work patterns.
+Attendance data model
+• shift_templates: name, start, end, break minutes, crosses midnight, grace minutes. rosters (period, work unit, status) and roster_assignments (employee, date, shift, skill or role).
+• attendance_punches: employee, source (pwa, kiosk, biometric, manual), punched_at (server time, authoritative), device_time, direction, optional location with consent flag and accuracy, idempotency_key (unique), raw payload. attendance_days: derived first in, last out, worked, scheduled, late, early-leave and overtime minutes, status, exception flags, locked.
+• attendance_exceptions; overtime_rules (daily threshold, multipliers by day type, pre-approval required, weekly cap); overtime_requests (through the workflow).
+Attendance behaviour
+• Pairing: sort punches, pair in with out, collapse duplicates within a configurable window, attribute overnight shifts to the shift's start date, and raise an exception for a missing out.
+• Offline PWA: store punches in a local queue with a client-generated UUID and the device time, sync when online, mark them received_late, show pending sync in the UI, and never silently drop one. Flag device clock skew beyond a configured limit; server time wins.
+• Biometric ingest: a device registry with rotating secrets; HMAC-signed batches; map device user IDs to employees; quarantine unmapped punches.
+• Geofence: branch radius or polygon. Outside-fence punches are flagged advisory and never rejected automatically. Location is captured only at punch time, with consent recorded and a configurable retention period.
+• Coverage engine: for each work unit, date and shift, compare required (from Spec 2 requirements) with rostered, present and on leave. Suggest replacements who hold the required valid skill or certificate, are not rostered or on leave, and respect configurable weekly-hours and minimum-rest rules, ranked by overtime cost and recent overtime fairness, with a visible reason for each suggestion.
+• Publishing a roster notifies employees. Shift swaps run through the workflow with a skill-eligibility check.
+Acceptance criteria
+1.  A request needing two approvers resolves correctly in either order, and a double-submitted approval records one decision.
+2.  An unresolved approver routes to the HR queue.
+3.  The day-computation test table passes, including the year-boundary and pattern-change cases.
+4.  Running the accrual job twice leaves balances unchanged.
+5.  A punch queued offline for an hour syncs once, appears as received late, and creates no duplicate.
+6.  A seeded understaffed shift shows the right gap and a ranked replacement list with reasons.
+7.  Existing leave history appears identically after migration, with a reconciliation report.
+Out of scope: payroll use of attendance (Prompt 4), advanced analytics.
+Spec 4: Payroll v2
+Data model
+• earning_types: code, name, taxable, pensionable (NSSF base), SHIF base, Housing Levy base, overtime flag. deduction_types: code, name, pre-tax or post-tax, statutory flag, remittance party. These flags, not code, decide each levy's base, because the definition of each base must be confirmed against the statute and can change.
+• statutory_rule_sets: rule_type (paye_bands, personal_relief, insurance_relief, nssf, shif, housing_levy, nita, helb), effective_from, effective_to, parameters (JSON validated per type), source_url, retrieved_at, verified_by, verified_at, status (draft, verified, retired). Verification needs payroll:verify_rules and cannot be done by the author.
+• pay_structures and employee_pay_assignments (effective-dated): basic pay, daily rate, hourly rate or piece rate; standing allowances; standing deductions; cost centre and brand split percentages that sum to 100.
+• pay_runs: legal_entity, period, type (regular, off-cycle, adjustment), status, prepared_by, approvals (one or more), locked_at, rule_set_snapshot (the exact rules used). pay_run_lines: employee, gross, taxable, each statutory amount, net, flags. pay_run_items: line, item type, code, amount, source (basic, attendance, overtime, adjustment, loan, benefit), reference.
+• adjustments (one-off earnings or deductions, with approval), loans (principal, schedule, recovery rule, balance, status), payslips (run line, rendered file reference, released_at), payment_batches and payment_instructions (method, amount, encrypted destination, status), journals (run, account mapping, lines), statutory_returns (run or period, type, file reference, status).
+Calculation order (parameters come from rule sets; confirm each step against KRA, NSSF and SHA guidance)
+1.  Gross pay from earning items for the period: basic, allowances, overtime, commission, piece-rate, taxable benefits.
+2.  Levy bases from earning-type flags: NSSF on pensionable pay within the tier limits; SHIF; Housing Levy for employee and employer.
+3.  Taxable pay: gross taxable pay less the deductible statutory contributions and any other allowable deductions in force.
+4.  PAYE: apply the band table to taxable pay, then subtract personal relief and any other applicable relief. Tax never goes below zero.
+5.  Other deductions: loan recovery, advances and voluntary deductions, within a configurable cap so net pay cannot fall below a configured floor without an approved exception.
+6.  Net pay, employer costs (employer NSSF, Housing Levy, NITA and others) and total cost to company.
+Engine rules
+• Pure functions that take earnings and a rule-set snapshot and return a line and item breakdown. Amounts are integer cents or a decimal type, never floating point. The rounding rule for each step is documented and tested.
+• Mid-month joiners and leavers prorate by the configured method; unpaid leave and absences reduce pay as configured; backdated changes produce arrears items in the current run.
+• Golden tests computed by hand and checked by a second person, covering each band boundary, each NSSF tier boundary, pay below the lower limit and above the upper limit, relief larger than tax, the net-pay floor, a joiner, a leaver, and a casual worker with irregular days. Property tests: net plus deductions equals gross, totals do not depend on employee order, and re-running a locked run gives identical results.
+Run lifecycle
+• Statuses: draft, calculated, validated, in_review, approved, locked, paid, reconciled. Each transition is an audited workflow step.
+• Validation blocks: unverified or missing rules for the period; negative net pay; missing bank or payment details; variance against the previous run above a configured threshold without an explanation; attendance-to-pay mismatch; employees with an active employment but no pay assignment.
+• Maker-checker is enforced in the service layer and the database: the preparer cannot approve, and a second approver is required above a configured total or for off-cycle runs. Approval locks the run and stores the rule-set snapshot. Locked runs are immutable; fixes go through adjustment runs that reference the original.
+• Simulation: run the calculation on a copy to preview the effect of a rule change or pay review without saving anything to live runs.
+Pay types
+• Monthly; daily-wage casual (days from approved attendance); hourly; piece-rate (units times rate, from approved output records); commission (from approved sales data, with an approval step); allowances; taxable benefits with valuation rules held in configuration; loans and advances with recovery schedules; voluntary third-party deductions (SACCO, insurers, student loans), each producing a remittance schedule.
+Outputs
+• Payslips: PDF generated on the server, shown in the portal, never emailed with figures. P9 annual forms. Return files for PAYE, NSSF, SHA, Housing Levy and NITA in the formats the portals currently accept; if a format cannot be confirmed, mark it format unverified and export a clear spreadsheet instead. Bank bulk-payment files per bank template. M-Pesa B2C batches prepared as instructions that need explicit approval and provider credentials; nothing is sent automatically.
+• Payroll journal by cost centre, brand and legal entity, exportable to finance and reconciled against what finance confirms.
+• Access: payroll:read is required for any pay figure; every read of a salary field is logged; releasing payslips is a separate step from approval.
+Acceptance criteria
+1.  A run cannot lock while any rule for its period is unverified.
+2.  The preparer cannot approve, enforced by a service test and a database constraint test.
+3.  All golden and property tests pass, and the hand-checked examples are stored as fixtures with the checker's name.
+4.  Re-running a locked run from its snapshot reproduces every amount exactly.
+5.  A seeded run containing a negative net, a missing bank detail and a large variance is blocked with all three reasons listed.
+6.  Totals in the journal, the payslips, the return files and the payment file agree for a seeded run, shown in a reconciliation view.
+7.  No payment file is sent, and the UI shows awaiting credentials until a provider is configured.
+Out of scope: automatic payment execution, tax filing submission, benefits administration beyond payroll effects.
+Spec 5: Self-service PWA, notifications and documents
+PWA
+• Web app manifest and service worker; installable; offline shell; an offline queue for punches (Spec 3) and leave drafts; background sync where the browser allows it; clear states for offline, syncing and failed.
+• Performance budget: record Lighthouse results on mobile with throttled 4G, write the targets into docs after the first measurement (do not invent numbers), and fail CI if the budget regresses.
+• i18n: every string externalised; English complete; Swahili for the core flows (sign-in help, leave, payslips, attendance, requests); locale and date formats follow the user.
+• Accessibility: WCAG 2.2 AA checks with axe in CI.
+Self-service scope (each item uses the existing services and permissions)
+• Profile, where employee-editable fields are limited to a configured list and changes to bank details, phone or national ID follow Spec 12; payslips; leave; attendance and corrections; documents and letters; assets; HR requests; policy library and acknowledgements; onboarding tasks; training; expenses; goals; a request tracker.
+Notifications
+• Tables: notification_events (type, entity, recipient, payload reference), notification_deliveries (channel, status, attempts, provider message ID, error), notification_preferences (per user, event type and channel; some events are mandatory), templates (per channel and language, versioned).
+• Flow: domain event, resolve recipients, check preferences, render the template, enqueue delivery, retry with exponential backoff, dead-letter after the maximum attempts, and show everything in an admin delivery log.
+• Channels: in-app (unread counts, mark all read), email, then SMS and WhatsApp adapters behind one interface that show Not connected until credentials are verified.
+• Content rule, enforced by a test: SMS and WhatsApp templates are scanned for forbidden placeholders (salary, bank, ID, case details) and CI fails if one is present.
+• Quiet hours per user for non-urgent events.
+Documents
+• documents: owner, type, title, version group, version number, storage key, checksum, size, mime type, expires_on, status, access policy reference. Files live in S3-compatible storage. Downloads use short-lived signed URLs issued after a permission check. Uploads use a type allow-list, size limits, extension and content sniffing, and a virus-scan hook that holds files in quarantine until cleared.
+• Access policy: the owner, HR and named roles. Restricted types (medical, disciplinary, identity) need dedicated permissions and log every view.
+• Renewal workflow for expiring documents, with reminders through notifications.
+• Letters: templates with approved variables only (name, dates, position and so on); a preview before generation; generated files stored as new versions; an approval step for sensitive letters. No generated prose in letters.
+• Policies are versioned. Publishing a new version can require re-acknowledgement, and an acknowledgement stores user, version and timestamp. Do not describe acknowledgement as a legally valid e-signature.
+Acceptance criteria
+1.  The app installs on a mid-range Android phone, and a punch made offline syncs once on reconnect.
+2.  A notification to a recipient who disabled a non-mandatory channel is not sent; a mandatory one is.
+3.  A failing provider leads to retries, then a dead-letter entry, and the admin log shows each attempt.
+4.  The template scan test fails when a forbidden placeholder is added to an SMS template.
+5.  A user without permission cannot obtain a signed URL for another employee's document, and a URL fails after it expires.
+6.  An uploaded file whose extension does not match its content is rejected.
+7.  Publishing a new policy version creates pending acknowledgements for the right audience.
+Out of scope: native apps, legally binding e-signature.
+Spec 6: People lifecycle (hiring, onboarding, offboarding, performance, learning, HR cases)
+Recruitment
+• Tables: requisitions (position, reason, headcount, status, workflow), job_postings, candidates (contact, source, consent record, status), applications (candidate, requisition, stage, score fields, rejection reason code), stage_history, interviews (panel, schedule, location or link), scorecards (criteria, rating, notes, submitted_at), offers (terms snapshot, approval workflow, status, expiry), background_checks (type, status, result reference; results restricted).
+• Candidate data: record consent and a retention period, support deletion on request, and keep CVs restricted to recruiters and the hiring panel.
+• CV parsing extracts fields into a draft profile that a recruiter confirms. Store the parsed output separately from the file and show confidence per field.
+• Matching is a transparent score from the job requirements: required skills, level or years, qualifications, location. Show matched and missing criteria. Never use or infer age, gender, ethnicity, religion, disability, marital status, name origin or photo. A test feeds identical qualifications with different names and sexes and expects identical scores. Ranking is advisory; rejection requires a human and a reason code.
+• An accepted offer creates the onboarding workflow and a draft employee record. HR confirms before it becomes an employee.
+Onboarding and offboarding
+• Templates of tasks per employment type and department, with owner role, due offset, required evidence and reminder rules. Pre-start tasks are reachable by the new hire through an expiring secure link before sign-in access exists.
+• Probation: due dates, review forms, and extension or confirmation decisions through the workflow.
+• Offboarding: resignation or termination starts a checklist covering exit interview, asset return, access revocation tasks (through the access register, Prompt 16), handover, leave balance calculation, final pay inputs for payroll, and clearance sign-offs. Final pay needs payroll approval. Nothing is revoked or finalised automatically; every step has a named human approver.
+• Casual workers: a service-length counter and an alert as continuous service nears the threshold in the Employment Act rules (held in configuration; counsel confirms).
+Performance
+• goals (owner, parent goal, metric, target, due), key_results with check-ins and progress history, kpi_templates by role with a data source (manual, integration or computed metric), review_cycles, review_forms (self, manager, peer, 360), review_responses, calibration notes (restricted), and improvement_plans with milestones.
+• Employees see their own targets and results and how each metric is calculated. Peer feedback anonymity follows a minimum responder count.
+Learning and skills
+• courses (internal or external), sessions, enrolments, attendance, evaluations, certifications issued, budget lines per department and year, and mandatory training assignments by role with due dates and escalation.
+• A skills-gap view per role shows required versus held skills and certificate validity. Expiring certificates generate notifications and flag rostering (Spec 7).
+HR cases
+• Separate tables with their own permissions. Case types: query, grievance, complaint, disciplinary. Fields: parties, assignee, status, confidential timeline, an evidence store with a per-file access log, escalation rules by age and severity, and a resolution record.
+• Case data never appears in the 360, search or the metrics layer, except as anonymised aggregates with a minimum group size. Only assigned handlers and explicitly granted people can open a case. Complainants can see the status of their own case.
+Acceptance criteria
+1.  The name-swap fairness test passes for the matching score.
+2.  A rejected application cannot be saved without a reason code and a human actor.
+3.  A hire accepted in the ATS creates onboarding tasks but no employee record until HR confirms.
+4.  Offboarding cannot reach complete while any required clearance is open.
+5.  An employee cannot see who wrote peer feedback, and the responder minimum is enforced.
+6.  A case is invisible to search, the 360 and dashboards for everyone not assigned, and the access log records each view.
+Out of scope: automated rejection, sentiment analysis of employees, video interview analysis.
+Spec 7: Operations workforce
+Data
+• Shift boards are computed views, not tables, built from rosters, punches, leave, certificates and requirements.
+• competencies: skill or certificate type, applies to roles or work units, validity period, evidence document, assessor, effective dates; required_competencies per work unit or position.
+• Distribution: drivers (licence class, encrypted licence number, expiry); vehicle_assignments (vehicle reference from the fleet system, employee, from, to); routes and route_team_assignments; incidents (type, date, location, description, severity, injuries, actions, status; restricted).
+• Sales: territories, territory_assignments, targets (period, metric, value), commission_plans (rules JSON, effective-dated), incentive_claims (workflow), actuals (read-only snapshot from the integration with source and as-of time).
+• Production: output_records (work unit, date, shift, units, source reference) imported through the integration; piece_rate_inputs derived from them and approved before payroll.
+• Cost allocation: allocation_rules (cost centre, brand and work unit split, effective-dated) and labour_cost_facts (computed after each payroll lock: employee, period, cost centre, brand, work unit, amount type).
+• Safety: osh_incidents and near_misses, corrective_actions, a safety training compliance view, and injury_claims (record keeping only).
+• Assets and procurement requests: asset_items (reference to the inventory system, serial, condition), assignments, return checklists, requests (type, justification, approvals) and maintenance requests.
+Screens
+• Supervisor shift board: scheduled, present, missing, on leave, qualified replacements, overtime needed and today's labour cost, refreshing live; a one-click replacement request into the workflow; mobile friendly.
+• Competency matrix: people by competency, coloured for valid, expiring soon and expired, filterable by work unit.
+• Driver dashboard: licence expiries, assignments, incidents. Sales dashboard: target versus actual by territory and rep, showing the as-of time of the data.
+• Labour cost by cost centre, line and brand, with cost per unit when output exists.
+Rules
+• Rostering an employee to a role whose required competency is missing or expired shows a warning. An override needs a reason and is logged and reported.
+• Metrics are role-specific and visible to the employee they describe. Collect no keystroke, screen or continuous location data. List every data point collected per role in the draft staff privacy notice.
+• Commission and piece-rate amounts reach payroll only after the underlying actuals are approved, with the source and as-of time shown.
+Acceptance criteria
+1.  A seeded absence on a line shows a gap on the shift board and a ranked list of qualified replacements.
+2.  Rostering an employee with an expired forklift licence to a forklift role warns and logs the override.
+3.  Labour cost by brand sums to total payroll cost for a seeded locked run.
+4.  Distribution and sales screens show a not-connected state when no adapter is configured, with no sample numbers.
+5.  Incident records are visible only to the safety role, the reporter and HR.
+Out of scope: manufacturing execution, inventory, fleet management, routing optimisation, customer orders.
+Spec 8: Integration layer
+Framework (lib/integrations)
+• Adapter interface: describe (name, capabilities, required credentials), configure, validate, health, sync (pull), push, and webhook handler. Adapters are registered in code. Configuration lives in integration_configs: adapter, status, encrypted credentials, settings, last_success_at, last_error.
+• Status model: Not configured, Awaiting credentials, Connected, Degraded, Failed. Status changes are audited. The UI shows status from real health checks only.
+• integration_runs (adapter, direction, started, finished, counts, status, error), integration_events (idempotency key, payload hash, status), and dead letters with a retry button.
+• Outbound calls: timeouts, retries with exponential backoff and jitter, a circuit breaker per adapter, and idempotency keys for writes.
+• Inbound webhooks: signature verification per adapter, timestamp tolerance, replay protection with stored event IDs, quick acknowledgement, then queued processing.
+Discovery task (docs/integrations/discovery.md)
+• As a visitor only: record what rekker.co.ke and shop.rekker.co.ke expose (pages, forms, any public API or feeds). Note that the shop advertises M-Pesa checkout. Do not probe for hidden endpoints, sign in, or scrape beyond normal page loads.
+• Produce a questions list for the owner: what runs the shop and the corporate site; whether an admin API or webhooks exist; how orders, customers, distributors and field sales are recorded; which finance system is used; which warehouse and fleet tools exist; what access they will grant.
+• Do not build adapters for systems that are not confirmed. Build the interface, a contract test suite and a setup guide so connecting later is configuration.
+Adapters (each with contract tests against recorded fixtures, labelled synthetic until replaced by sandbox captures)
+• Sales actuals (read-only): orders by period, territory or rep, with a mapping table between PeopleOS employee IDs and the source system's IDs.
+• Production output and warehouse data (read-only), where a source exists.
+• Accounting: journal export as a file now (CSV with documented columns and an account mapping screen); API push later.
+• Payments: bank bulk files per bank template; M-Pesa B2C through the provider sandbox first.
+• Devices: biometric ingest from Spec 3.
+• Messaging: email provider, SMS provider, WhatsApp Business.
+• Statutory portals: file exports only (Prompt 4), no automated submission.
+Admin screen
+• One card per adapter with status, last success, last error, a setup checklist, a test connection button, run history and dead letters. Secrets are write-only: shown as set or not set, never displayed.
+• Mapping screens for identifiers and account codes, with queues for unmatched items.
+Acceptance criteria
+1.  Every adapter shows Not configured with no credentials, and no screen shows data from an unconnected adapter.
+2.  Invalid credentials produce Failed with the reason; valid sandbox credentials produce Connected only after a successful health check.
+3.  A replayed webhook is rejected, a bad signature is rejected, and a valid event is processed once.
+4.  A simulated provider outage causes retries, then the circuit opens, then recovery closes it, all visible in run history.
+5.  The contract tests run in CI without network access.
+6.  Credentials never appear in logs, errors or API responses (a test searches for a planted secret).
+Out of scope: writing to the shop or any production system, replacing any existing system.
+Spec 9: Metrics layer, dashboards, Copilot and agents
+Metrics layer (lib/metrics)
+• Each metric is a typed definition: id, name, description, unit, owner, a parameterised query builder (using the repository layer so scope applies), supported dimensions (department, branch, cost centre, brand, employment type, period), required permission, minimum group size for people-level breakdowns, freshness (live, or snapshot with a refresh schedule), and a plain-language definition shown in the UI.
+• Use snapshot tables or materialised views for heavy metrics, refreshed by jobs. Every response carries as_of.
+• Initial metrics: headcount (as of a date), active employees, hires, exits, turnover rate, vacancies, attendance rate, absence rate, overtime hours and cost, leave utilisation, payroll cost, employer statutory cost, cost per brand, training completion, certificate compliance, time to hire, cost per hire, pipeline by stage.
+• Period comparison (previous period and same period last year), drill-down to the records the viewer may see, and export of exactly what is on screen.
+• A catalogue page for administrators listing every metric, definition, owner and last refresh.
+Dashboards
+• Executive overview, HR operations, payroll analytics, workforce planning, safety and compliance. Heatmap of staffing level by department and shift. Cost breakdown by department, location, cost centre and brand. Filters for date range, branch, department and employment type; saved views; permission-controlled dashboards.
+• Exports in CSV, XLSX and PDF. Scheduled reports run through the job queue and arrive as links that require sign-in, never as attachments containing personal data. Every empty state says why there is no data.
+LLM layer (lib/ai)
+• A provider-agnostic interface: complete, with tools, structured output and token accounting, with provider and model set by environment configuration. Include a fake provider for tests, timeouts, retries, per-user and global budgets, and a kill switch setting.
+• A redaction layer strips or tokenises forbidden fields before any external call. Tests plant payroll, bank, ID, health and case data and assert none of it leaves.
+• Agent registry: each agent declares id, name, purpose, system prompt, tool allow-list, required permission, data classes it may see, evaluation cases, and status (implemented or planned). The UI lists only implemented agents.
+• Tools wrap the metrics layer and permission-checked services. No free-form SQL and no direct table access. Tool results carry record references. Tools that write are prepare-only: they create a draft or a pending workflow task for a person to approve.
+• Answer format: the answer, then a How this was produced block with metric IDs, period, filters, row counts, as-of time and links to records the user may open. If the question needs data the user cannot access, refuse without confirming the data exists. If the metrics cannot answer, say so.
+• Prompt injection: CVs, documents, comments and form text are passed as quoted data; agents never follow instructions found in them; tools that act on external content require confirmation. Tests plant injection strings in a CV and a comment and assert there is no tool call and no leak.
+• Logging: a redacted conversation log, visible per user, with a retention period. Administrators get an evaluation view, not the right to read private chats unless policy and permission allow it.
+Initial agents
+• Executive Copilot (metrics tools); Employee Experience (own leave, own payslip availability, policies, request creation as drafts); HR Operations (approvals queue, reminders drafted for review); Compliance (expiries, missing records, acknowledgements). Later, after Prompt 10: Recruitment, Payroll narration, Attendance narration, Planning, Learning and Business Intelligence.
+Evaluation
+• An eval suite of at least 50 cases across roles: correct answers from fixtures, permission denials, refusals for out-of-scope questions, injection resistance, and Swahili questions. Run in CI against the fake provider for plumbing, and on demand against the real provider with results stored. Track pass rate by agent. Do not ship an agent below a threshold the team sets in docs.
+Acceptance criteria
+1.  A dashboard number equals the same metric from the Copilot and from an export for the same filters and as-of time.
+2.  A department manager asking about another department's overtime receives a refusal that does not confirm figures.
+3.  Planted forbidden data never appears in outbound provider payloads (the test captures payloads).
+4.  Injection tests pass, and write tools produce only drafts.
+5.  Every Copilot answer contains the production block with real metric IDs.
+6.  Turning the kill switch on removes agent endpoints and UI without breaking the rest of the app.
+Out of scope: model fine-tuning, voice, autonomous actions.
+Spec 10: Machine learning (data-gated)
+Readiness gate
+• A data_readiness report per use case computes months of history, number of events (separations, absences, overtime periods), missingness, class balance, and stability of definitions. Thresholds live in docs/ml/thresholds.md with their reasoning. Below them the UI shows Insufficient data, what is needed, and the estimated date it could be met.
+Models and baselines
+• Forecasts (overtime, absence, demand): seasonal naive and exponential smoothing baselines first. Any more complex model must beat the baseline on rolling-origin backtests to be enabled. Report error by horizon.
+• Anomaly detection (payroll, attendance): robust z-score or IQR rules and isolation forest, evaluated on seeded injected anomalies and on reviewed alerts. Reviewers mark true or false positives and the rate is tracked.
+• Attrition: department-level aggregate risk only, with a minimum group size of 10. No individual scores are shown to line managers or stored in the HR record. Time-based train, validation and test splits; calibrated probabilities with intervals; feature importance explanations shown to HR; a fairness audit of error rates across groups using restricted sensitive attributes that are never model inputs.
+• Skills and training recommendations: rule-based from required versus held skills first.
+Service (services/ml, FastAPI)
+• A separate deployable with its own container, health check and authenticated service-to-service calls. Endpoints: /models, /predict/{model}, /evaluate/{model}, /readiness. Request and response schemas are shared with the API through generated clients.
+• model_registry: name, version, training window, data hash, feature list, metrics, approved_by, approved_at, status (candidate, active, retired). Only approved models serve predictions. Every prediction stores model version, inputs hash, output and interval.
+• Monitoring: input drift (PSI or similar) and performance tracking, with alerts beyond thresholds and automatic fallback to the baseline. A kill switch per model.
+UI
+• Predictions are labelled estimates with intervals and a short panel showing what drives them. Each links to a documentation page for the model. HR can mark a prediction useful or not.
+Acceptance criteria
+1.  With too little data, every ML screen shows Insufficient data and the missing requirement.
+2.  Backtests show each enabled model beating its baseline; otherwise the baseline is served.
+3.  A deliberately leaked feature (future data inside a training window) is caught by the leakage check.
+4.  The registry refuses to serve an unapproved model.
+5.  The attrition view cannot be opened below the minimum group size.
+6.  A DPIA for people-related predictions exists before any such model is enabled.
+Out of scope: individual termination or discipline decisions, inferring sensitive characteristics.
+Spec 11: Hardening and launch
+Security
+• Threat model (STRIDE) per major flow: sign-in, payroll run, payment file, document download, AI query, integration webhook. Each threat has a mitigation and a test or a documented acceptance.
+• Automated scans in CI: dependency audit, secret scan, static analysis and container image scan, failing on high severity.
+• Headers and a CSP with nonces or hashes; cookie flags; CSRF handling where cookies authenticate; upload hardening; an SSRF guard (allow-list) on any server-side fetch; rate limit tests.
+• A penetration-style checklist run as tests: IDOR on every resource ID, mass assignment, forced browsing.
+Resilience
+• Backups: automated database backups with point-in-time recovery if the host supports it, encrypted, and stored in a different account or region from the primary where possible. A restore drill into a fresh environment with timings recorded, and written recovery time and recovery point targets decided by the business.
+• Migrations run in CI against a copy of a realistic database, each with a rollback or forward-fix procedure.
+• Runbooks: incident response, failed payroll run, failed migration, provider outage, key rotation, access revocation.
+Data protection pack (drafts for counsel and the data protection officer)
+• Record of processing activities; a processor and cross-border transfer register listing each vendor, location, data categories, legal basis, safeguards and contract status; DPIA drafts for payroll, for biometrics and geolocation, and for AI profiling; an employee privacy notice listing collected data per role; a retention schedule by record type; a data-subject request workflow in the app (access, correction, deletion where lawful) with deadlines and audit; a breach runbook including the regulator notification step; an ODPC registration check.
+• Reflect the ODPC 2026 cross-border transfer guidance and the July 2026 AI guidance note. Flag every open legal question instead of answering it.
+Quality
+• Playwright tests: leave request to approval to balance; payroll run with maker-checker to payslip release; forbidden access attempts per role; offline punch sync; mobile viewport; axe checks on key pages.
+• Performance: a load test with 2,000 employees and 20 concurrent managers on the ten slowest endpoints; query plans reviewed and indexes added; pagination everywhere; report p95 latency.
+• Observability: structured logs with request IDs, error tracking, uptime checks on health endpoints, a job queue dashboard, and alerts to a named owner.
+Release
+• A staging environment that mirrors production; preview deployments; feature flags for unfinished modules; a deployment guide; an environment variable guide; a changelog; rollback steps; and a final status table covering every feature as Implemented and tested, Awaiting credentials, Partial, or Not implemented.
+Acceptance criteria
+1.  CI fails on a planted high-severity dependency, a planted secret and a planted IDOR.
+2.  A restore drill succeeds and the measured times are recorded.
+3.  Every Playwright journey passes on desktop and mobile viewports.
+4.  The status table matches reality, spot-checked by opening five random entries.
+5.  All data protection documents exist, are marked draft, and list their open questions.
+Out of scope: new features.
+Spec 12: Payroll integrity and segregation of duties
+Data
+• sod_rules: name, permission_a, permission_b, severity (block or warn), scope (same user or same entity), exceptions. sod_violations: user, rule, detected_at, status, resolution.
+• integrity_checks (name, query reference, severity) and integrity_findings (run, check, employee, details, status, reviewed_by, reviewed_at, outcome).
+• sensitive_change_requests: employee, field (bank, phone, national ID), old value reference, new value (encrypted), requested_by, workflow, hold_until, status, notified_via.
+• access_review_campaigns (scope, due, status) and access_review_items (reviewer, subject, access item, decision certify or revoke, decided_at, revocation_task_id).
+Checks (run on a schedule and as a gate before each pay run)
+• Paid with no active employment; terminated before the period start but still in the run; the same bank account, phone, national ID or email on more than one employee; a pay assignment outside the grade band; headcount mismatch between HR, attendance and payroll; bank details changed shortly before a run.
+• Flag, but do not block: an employee paid for a period with no attendance and no leave.
+• Every finding is reviewed with an outcome (cleared with reason, corrected, escalated). A run with unreviewed critical findings cannot leave validation.
+Sensitive change flow
+• Change request, HR approval, notification to the previous contact channel, then a configurable hold before the change can affect a pay run. Expediting needs a permission and a logged reason. During the hold, payment instructions keep the old details while the employee is active.
+Segregation of duties
+• Default rules: create or edit employees versus approve payroll; edit bank details versus release payment; raise a requisition versus approve the offer; edit pay structure versus approve payroll; manage roles versus any approval permission.
+• Enforce when assigning roles and again when acting. A report lists current conflicts and who granted them.
+• Quarterly access reviews: each manager reviews each report's access, decisions are recorded, and revocations become tasks tracked to completion.
+Acceptance criteria
+1.  Planted cases (duplicate account, terminated-but-paid, conflicting roles, bank change inside the hold) are each caught.
+2.  A run with an unreviewed critical finding cannot be approved.
+3.  Assigning a blocking conflicting role fails with an explanation; a warn-level one succeeds and is reported.
+4.  The previous contact receives the change notification (verified through the delivery log).
+5.  An access review campaign creates tasks for every uncertified item.
+Out of scope: automatic freezing of accounts, fraud accusations in the UI (findings are neutral and reviewed by people).
+Spec 13: Frontline and low-tech access
+Data
+• channel_bindings: employee, channel, address hash, verified_at, status. kiosk_devices: branch, secret, last_seen, status. channel_sessions (short-lived), and a message_costs table tracking provider charges per channel and month.
+Enrolment and identity
+• HR starts enrolment. The employee verifies a number with a one-time code. A number change triggers re-verification and the Spec 12 hold; during the hold, SMS and USSD actions are disabled for that employee (a SIM-swap safeguard).
+• Kiosk: shared device mode; identify by employee number plus PIN or a QR badge; inactivity timeout; a punch confirmation screen showing only name and status; device authenticated by its secret; lockout after repeated wrong PINs.
+Menus and messages
+• USSD and SMS menu trees defined in configuration. Actions: leave balance (days only), request leave, request status, payslip-ready notice, clock reminder. Every action is authenticated by PIN, sessions are short, and rate limits apply. Confirm shortcode, setup and per-message costs with the provider before committing.
+• WhatsApp: approved intents only, starting with menu-based flows; provider-approved templates; no figures beyond leave days; deep links to the authenticated app for anything else; opt-in recorded.
+• Copy is plain language in English and Swahili, with reading level checked and tested with at least five frontline staff, results recorded in docs.
+Acceptance criteria
+1.  PIN lockout works, and a locked user cannot act through any channel.
+2.  A number change disables SMS and USSD actions for the hold period and notifies the previous contact.
+3.  Scans of every template and menu string find no salary, ID or case details.
+4.  A kiosk session expires after the configured idle time and shows no personal data afterwards.
+5.  No PIN, one-time code or phone number appears in logs.
+6.  Not connected is shown for every channel without verified credentials.
+Out of scope: card or wallet payments, loan products, native apps.
+Spec 14: Manager hub and people experience
+Data
+• announcements (audience rules, publish window, read receipts); recognitions (giver, receiver, value tag, points, visibility); reward_catalog and redemptions (with approval); one_to_one_notes (visibility: manager only or shared); referrals (candidate, referrer, status, bonus rules, payout as a payroll adjustment after approval); total_rewards_statements (period, employee, computed from locked payroll).
+• surveys (type pulse or eNPS, questions, audience, anonymity setting, minimum group size), survey_tokens (one-time, not linked to the person in the stored response), survey_responses (stored without employee identity when anonymous), survey_actions (owner, due, status).
+Manager hub
+• Team today: in, out, late, on leave, with a link to the coverage view. Approvals with context: leave balance, coverage impact, history. Dates coming due: probation, contract end, certificate expiry, reviews. Open vacancies, birthdays and anniversaries, recent recognitions, survey action items.
+• Mobile first, one tap to approve or reject with a required reason on reject.
+• No surveillance features: the hub shows facts the employee also sees about themselves.
+Employee home
+• Tasks, request tracker, upcoming leave, learning due, goals, announcements, recognition feed, and the total rewards statement.
+Rules
+• Anonymous survey results are suppressed below the minimum group size. One-time tokens prevent duplicate responses without recording who answered. Free-text comments are moderated by HR before managers see them.
+• Points are a ledger with approvals for redemptions; balances always equal the ledger.
+• The total rewards statement is built from locked payroll data and benefits records and is visible only to that employee.
+Acceptance criteria
+1.  A survey with a group below the threshold shows no breakdown, in a test.
+2.  A second response with the same token is rejected, and the stored response has no employee link.
+3.  The points balance equals the ledger after a mix of awards and redemptions.
+4.  A total rewards statement matches the locked payroll figures to the cent.
+5.  A referral bonus reaches payroll only after approval.
+6.  A manager cannot open another manager's one-to-one notes.
+Out of scope: individual productivity scoring, sentiment analysis of comments.
+Spec 15: Planning, scenarios and budgets
+Data
+• budget_cycles; budget_requests (department, position or headcount change, cost estimate, justification, status); budgets (versioned, lockable); budget_actuals (from the metrics layer).
+• scenarios: name, base date, assumptions (JSON), results (JSON), created_by, status. Assumption types: add_shift, change_overtime_multiplier, pay_review_percent, absence_rate_change, headcount_change, demand_peak (period and multiplier).
+• pay_bands, merit_cycles, board_packs (template, sections, commentary, status, published file).
+Behaviour
+• Scenarios run on a read-only snapshot and are deterministic. Outputs are cost, coverage gaps and overtime hours, with the assumptions shown next to them. They are labelled projections, comparable side by side, and can never change live rosters or payroll. A scenario can be promoted to a budget request through the workflow.
+• Seasonality: use the organisation's own history by week of year once at least two years exist; otherwise use manually entered calendar inputs. Show the data basis on every projection.
+• Budget cycle: departments submit requests, finance and HR approve through the workflow, approved budgets lock, and monthly budget versus actual shows variances with required explanations above a threshold.
+• Compensation planning: grade bands, compa-ratio for HR only, merit cycle modelling with a budget cap, and aggregate pay-equity indicators with minimum group sizes. No individual comparison screens.
+• Board pack: a template of sections filled from the metrics layer with as-of dates, editable commentary, an approval step, and PDF export.
+Acceptance criteria
+1.  Two scenarios with different assumptions show different, reproducible results; running one twice gives identical numbers.
+2.  No scenario action changes any live table (verified by a test that snapshots tables before and after).
+3.  Budget versus actual for a seeded cycle reconciles to payroll and finance inputs.
+4.  Pay-equity views are suppressed below the minimum group size.
+5.  A board pack cannot be published without approval, and every figure carries its as-of date.
+Out of scope: automatic rostering from forecasts, individual pay recommendations.
+Spec 16: Compliance calendar, agency labour and access lifecycle
+Data
+• obligations: name, owner role, frequency or due-date rule, authority, evidence required, counsel_confirmed flag. obligation_instances: due date, status, evidence, signed_off_by, signed_off_at. record_completeness_rules per record type.
+• agencies, agency_rate_cards, agency_workers (separate from employees, with identity verification and an optional conversion link), agency_timesheets (from approved attendance), agency_invoices with reconciled lines.
+• systems_register (name, owner, criticality, adapter if any), access_grants (system, person, role, granted_at, source), jml_tasks (event, system, due, status, completed_by).
+Behaviour
+• Due-date rules support patterns such as the nth working day of the following month. Reminders go out at configured offsets, overdue items escalate, and evidence is uploaded and signed off by a named person. Seed the list as drafts with counsel_confirmed false; the screen says the list is not exhaustive and is not legal advice.
+• Record completeness: contracts and written particulars on file, probation and renewal dates, policy acknowledgements, mandatory training; a score per department with drill-down.
+• Agency reconciliation: invoice lines compared with approved attendance, a variance threshold, a dispute flow, headcount reported separately from employees, and conversion of an agency worker to casual or permanent staff creating an onboarding workflow.
+• Joiner-mover-leaver: employment events generate tasks per system in the register, completion is tracked, and an overdue-access report is produced. Leaver tasks are due on the exit date. Nothing is executed automatically unless an adapter exists and a person approves.
+Acceptance criteria
+1.  A monthly obligation generates the next instance on the correct working day, including across a holiday.
+2.  An overdue instance escalates to the next owner and appears in the compliance dashboard.
+3.  An invoice with hours exceeding approved attendance is flagged with the difference.
+4.  A leaver event creates a task for every system where the person has a grant.
+5.  Agency workers never appear in employee headcount unless converted.
+Out of scope: legal advice, automatic filing, executing access removal without approval.
+Spec 17: Platform configurability, API and reporting
+Data
+• custom_field_definitions: entity, key, label, type, validation, permission, version. Values are stored in a validated JSON column with an index. report_definitions: metrics, dimensions, filters, owner, shared_with roles, schedule.
+• api_clients, api_keys (stored hashed, with scopes, expiry, last used), webhook_subscriptions (url, events, secret, status), webhook_deliveries (attempts, signature, status).
+Behaviour
+• Custom fields and forms: versioned, permissioned per field, migration-safe; removing a field archives its data instead of deleting it.
+• Workflow builder: validation (no orphan or unreachable steps, every approver resolvable), a simulation mode that shows who would be asked to approve a sample request and the timers, a diff view between versions, and publishing that creates a new version.
+• Report builder: choose only from the metric catalogue; permission and scope always apply; row limits; export logging; scheduled delivery as sign-in links.
+• Public API under /api/v1 generated from the OpenAPI spec. Start with read-only employee directory and org lookup limited to name, work email, department and position. Keys are shown once, stored hashed, scoped, rate limited, and logged. Include a versioning and deprecation policy with response headers, a sandbox with synthetic data, and generated developer docs.
+• Outgoing webhooks (hire, transfer, exit, shift published) signed with HMAC and a timestamp, retried with backoff, with documented replay protection.
+• Data quality: rules for missing, stale and invalid values, a score dashboard, duplicate suspects, and a merge tool that picks a survivor, moves references, and writes a merge log with confirmation. Optional Android wrapper only after the PWA is stable.
+Acceptance criteria
+1.  A custom field with a permission is invisible to users without it, in the API and the UI.
+2.  A workflow with an unresolvable approver cannot be published.
+3.  A shared report shows different rows to two users with different scopes.
+4.  An API key without the scope receives 403, a revoked key receives 401, and exceeding the rate limit receives 429.
+5.  A webhook with a bad signature is rejected by the sample receiver; a replayed event is rejected.
+6.  A merge can be traced through its log and breaks no foreign key.
+Out of scope: third-party marketplace, write access through the public API.
+Spec 18: Experience polish and AI depth
+Design system
+• Extract tokens (colours, type, spacing, radii) from the existing branding into docs/design/tokens.md and one theme file; do not change the logo, palette or identity.
+• Component library with documented states (default, hover, focus, disabled, loading, error, empty), dark mode, reduced motion support, visible focus, skeleton loading, error boundaries and offline states.
+• Visual regression tests on key screens, and performance budgets measured on a mid-range Android phone over throttled 4G.
+Search and productivity
+• Server-side search in Postgres (full text plus trigram) across people, requests, documents and policies, filtered by permission inside the query. Command palette on Ctrl or Cmd K with navigation, actions and recent items; a shortcut help panel; saved filters; bulk actions with an undo window where the action is reversible.
+Policy Q&A
+• Retrieval over published policy chunks. Store chunk text, policy version, section and access policy, with embeddings in the existing database if it supports vectors. Answers cite policy name, version and section. If similarity is below a threshold, say that the policies do not cover the question and offer an HR request. Handle Swahili questions through multilingual embeddings or query translation, whichever evaluates better. Exclude policies the user cannot open. Log unanswered questions for HR to improve policies. Evaluate with at least 30 questions and record results.
+Digests and demo
+• Weekly manager and HR digests generated from the metrics layer, with as-of dates, editable as a draft before sending, delivered as sign-in links, with opt-out.
+• Demo workspace: a separate database or schema flagged is_demo, a persistent banner, a seeded Rekker-like organisation, outbound email and SMS routed to a sink, blocked from production integrations, and a reset button.
+• Guided tours per role, dismissible, with stored state, and empty states that explain the next action.
+Acceptance criteria
+1.  Visual regression and accessibility checks pass in light and dark modes.
+2.  Search never returns a record the user cannot open (tested with restricted records).
+3.  A policy question returns a cited answer; an uncovered question returns the not-covered response and creates a logged unanswered entry.
+4.  A restricted policy never appears in answers for unauthorised users.
+5.  The demo workspace cannot send real messages or reach production adapters, in tests.
+6.  Reported mobile performance meets the budgets set after first measurement.
+Out of scope: rebranding, new modules.

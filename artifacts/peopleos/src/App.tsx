@@ -39,11 +39,12 @@ const AgentHubPage = lazy(() => import('@/pages/AgentHubPage').then(m => ({ defa
 const SelfServicePage = lazy(() => import('@/pages/SelfServicePage').then(m => ({ default: m.SelfServicePage })));
 const ExpensesPage = lazy(() => import('@/pages/ExpensesPage').then(m => ({ default: m.ExpensesPage })));
 const AssetsPage = lazy(() => import('@/pages/AssetsPage').then(m => ({ default: m.AssetsPage })));
-const PredictiveMlPage = lazy(() => import('@/pages/PredictiveMlPage').then(m => ({ default: m.PredictiveMlPage })));
+import { PredictiveMlPage } from '@/pages/PredictiveMlPage';
 const WorkforceErpPage = lazy(() => import('@/pages/WorkforceErpPage').then(m => ({ default: m.WorkforceErpPage })));
 const HrCasesPage = lazy(() => import('@/pages/HrCasesPage').then(m => ({ default: m.HrCasesPage })));
 const TradePage = lazy(() => import('@/pages/TradePage').then(m => ({ default: m.TradePage })));
 import { apiGet, apiPatch, apiPost, triggerCsvDownload } from '@/lib/api';
+import { PermissionsProvider, usePermissions } from '@/lib/permissions';
 import { BulkImportDialog } from '@/components/phase2/BulkImportDialog';
 import { handleFallbackApi } from '@workspace/api-client-react';
 
@@ -54,6 +55,7 @@ const FALLBACK_AUTH = handleFallbackApi('/api/auth/context') as import('@workspa
 import { Employee360View } from '@/components/phase2/Employee360View';
 import { OrganizationDesignerView } from '@/components/phase2/OrganizationDesignerView';
 import { LeaveCoverageAndCalendarPanel } from '@/components/phase2/LeaveCoverageAndCalendarPanel';
+import { InteractiveLeaveCalendar } from '@/components/phase2/InteractiveLeaveCalendar';
 
 const queryClient = new QueryClient();
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, '');
@@ -216,10 +218,11 @@ const workNav: NavItem[] = [
   { label: 'HR Cases', href: '/hr-cases', icon: ShieldAlert },
   { label: 'Reports & Analytics', href: '/reports', icon: ArrowDownRight },
 ];
-const labsNav: NavItem[] = [
+const workforceErpNav: NavItem[] = [
   { label: 'Workforce ERP (Preview)', href: '/workforce-erp', icon: Factory },
   { label: 'ML intelligence (Preview)', href: '/ml', icon: BrainCircuit },
   { label: 'Agent hub (Concept)', href: '/agent-hub', icon: Sparkles },
+  { label: 'Trade', href: '/trade', icon: ShoppingBag },
 ];
 
 function AppHomeRedirect() { return <><Show when="signed-in"><Redirect to="/overview" /></Show><Show when="signed-out"><Home /></Show></>; }
@@ -278,12 +281,7 @@ function AppFrame() {
   // On Vercel static deployments, the placeholder fills in immediately.
   if (!auth) return <ErrorState onRetry={() => refetch()} title="Workspace access unavailable" />;
   const visibleWorkNav = workNav.filter(item => item.permission !== 'canViewPayroll' || auth.canViewPayroll);
-  const governanceNav: NavItem[] = [
-    ...(auth.canViewAudit ? [{ label: 'Audit trail', href: '/audit', icon: ShieldCheck, permission: 'canViewAudit' as const }] : []),
-    ...(auth.canManageSettings || auth.canViewAudit ? [{ label: 'Diagnostics', href: '/diagnostics', icon: Activity }] : []),
-    ...(auth.canManageSettings ? [{ label: 'Settings', href: '/settings', icon: Settings2, permission: 'canManageSettings' as const }] : []),
-  ];
-  const nav = [...primaryNav, ...visibleWorkNav, ...governanceNav, ...labsNav];
+  const nav = [...primaryNav, ...visibleWorkNav, ...workforceErpNav, ...(auth.canViewAudit ? [{ label: 'Audit trail', href: '/audit', icon: ShieldCheck, permission: 'canViewAudit' as const }] : []), ...(auth.canManageSettings || auth.canViewAudit ? [{ label: 'Diagnostics', href: '/diagnostics', icon: Activity }] : []), ...(auth.canManageSettings ? [{ label: 'Settings', href: '/settings', icon: Settings2, permission: 'canManageSettings' as const }] : [])];
 
   const pendingApprovals = Array.isArray(approvalsQuery.data) ? approvalsQuery.data : [];
   const pendingAiApprovals = (aiApprovalsQuery.data?.items ?? []).filter(a => a.status === 'pending');
@@ -301,94 +299,39 @@ function AppFrame() {
       {item.href === '/approvals' && <span className="ml-auto rounded-full bg-[#f5d8d4] px-2 py-0.5 text-[10px] text-[#a91919]" data-testid="badge-approvals-nav">{notificationCount > 0 ? notificationCount : 'Open'}</span>}
     </Link>;
   });
-
-  // Standalone Layout for Rekker Trade (trade.rekker.co.ke)
   if (location === '/trade') {
-    return (
-      <div className="min-h-[100dvh] bg-[#fbfaf8] text-stone-900">
-        <header className="sticky top-0 z-40 border-b border-stone-200 bg-white/95 px-4 backdrop-blur md:px-8">
-          <div className="mx-auto flex h-[68px] max-w-[1600px] items-center justify-between">
-            {/* Rekker Trade Brand */}
-            <div className="flex items-center gap-3">
-              <Link href="/trade" className="flex items-center gap-2.5" data-testid="link-trade-brand">
-                <img src="https://rekker.co.ke/Logo.jpg" alt="Rekker" className="h-8 w-auto" />
-                <div className="border-l border-stone-300 pl-2.5">
-                  <span className="font-display text-sm font-black tracking-tight text-stone-900">
-                    REKKER <span className="text-[#C71D1D]">TRADE</span>
-                  </span>
-                  <span className="block text-[10px] font-mono font-bold text-stone-400">trade.rekker.co.ke</span>
-                </div>
-              </Link>
-              <span className="hidden sm:inline-flex items-center rounded-full bg-red-100 px-2.5 py-0.5 text-[10px] font-bold text-[#C71D1D] uppercase tracking-wider">
-                B2B Wholesale Portal
-              </span>
-            </div>
-
-            {/* Brand Lines Quick Badges */}
-            <div className="hidden xl:flex items-center gap-2 text-[11px] font-semibold text-stone-600">
-              <span className="rounded-md bg-stone-100 px-2 py-0.5 text-stone-700">Saffron Milan</span>
-              <span className="rounded-md bg-stone-100 px-2 py-0.5 text-stone-700">Bio Saff</span>
-              <span className="rounded-md bg-stone-100 px-2 py-0.5 text-stone-700">Cornells</span>
-              <span className="rounded-md bg-stone-100 px-2 py-0.5 text-stone-700">PetCare</span>
-            </div>
-
-            {/* Right: Switch back to PeopleOS HR site & User info */}
-            <div className="flex items-center gap-3">
-              <div className="hidden md:flex items-center gap-2 border-r border-stone-200 pr-3 text-xs text-stone-500 font-medium">
-                <a href="https://rekker.co.ke" target="_blank" rel="noreferrer" className="hover:text-stone-900">rekker.co.ke ↗</a>
-                <span className="text-stone-300">·</span>
-                <a href="https://shop.rekker.co.ke" target="_blank" rel="noreferrer" className="hover:text-stone-900">shop.rekker ↗</a>
-              </div>
-
-              {/* Seamless switch to PeopleOS HR site */}
-              <Link
-                href="/overview"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2 text-xs font-bold text-stone-800 hover:bg-stone-100 transition shadow-sm"
-                title="Switch back to PeopleOS HRMS and Workforce ERP"
-                data-testid="button-switch-to-hr"
-              >
-                <Users size={14} className="text-[#C71D1D]" />
-                <span>PeopleOS HR ERP</span>
-              </Link>
-
-              {/* Dark mode toggle */}
-              <button
-                onClick={() => setDarkMode(d => !d)}
-                className="btn btn-ghost min-h-9 px-2"
-                aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
-              >
-                {darkMode ? <Sun size={17} /> : <Moon size={17} />}
-              </button>
-
-              {/* User avatar */}
-              <div className="flex items-center gap-2 border-l border-stone-200 pl-3">
-                <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#eee2d8] font-display text-xs font-bold text-stone-700">
-                  {auth.displayName.split(' ').map(v => v[0]).join('').slice(0, 2).toUpperCase()}
-                </div>
-                <div className="hidden sm:block text-left text-xs">
-                  <p className="font-bold text-stone-800 leading-tight">{auth.displayName}</p>
-                  <p className="text-[10px] text-stone-400 capitalize">{auth.role.replaceAll('_', ' ')}</p>
-                </div>
-              </div>
-            </div>
+    return <div className="min-h-[100dvh] bg-[#fbfaf8] text-stone-900">
+      <header className="sticky top-0 z-40 border-b border-stone-200 bg-white/95 px-4 backdrop-blur md:px-8">
+        <div className="mx-auto flex h-[68px] max-w-[1600px] items-center justify-between">
+          <Link href="/trade" className="flex items-center gap-2.5" data-testid="link-trade-brand">
+            <img src="https://rekker.co.ke/Logo.jpg" alt="Rekker" className="h-8 w-auto" />
+            <span className="border-l border-stone-300 pl-2.5 font-display text-sm font-black text-stone-900">REKKER <span className="text-[#C71D1D]">TRADE</span></span>
+          </Link>
+          <div className="hidden items-center gap-2 text-xs text-stone-500 md:flex">
+            <a href="https://rekker.co.ke" target="_blank" rel="noreferrer" className="hover:text-stone-900">rekker.co.ke ↗</a>
+            <a href="https://shop.rekker.co.ke" target="_blank" rel="noreferrer" className="hover:text-stone-900">shop.rekker ↗</a>
           </div>
-        </header>
-
-        {auth.isDemo && (
-          <div className="border-b border-[#e9d2aa] bg-[#fbf1dc] px-4 py-1.5 text-center text-[11px] font-semibold text-[#76551d]">
-            Rekker Trade B2B Wholesale Portal · Demo Mode with active KRA eTIMS invoices, multi-warehouse dispatch, and supplier procurement.
+          <span className="hidden rounded-full bg-red-100 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#C71D1D] sm:inline-flex">B2B Wholesale Portal</span>
+          <div className="flex items-center gap-2">
+            <button onClick={() => setDarkMode((dark) => !dark)} className="btn btn-ghost min-h-9 px-2" aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}>
+              {darkMode ? <Sun size={17} /> : <Moon size={17} />}
+            </button>
+            <Link href="/overview" className="btn btn-secondary min-h-9 px-3 text-xs" data-testid="button-switch-to-hr">
+              <Users size={14} className="text-[#C71D1D]" /> PeopleOS HR ERP
+            </Link>
           </div>
-        )}
-
-        <main className="mx-auto max-w-[1600px] px-4 py-6 md:px-8 md:py-8 enter">
-          <Suspense fallback={<LoadingScreen label="Loading Rekker Trade" />}>
-            <TradePage />
-          </Suspense>
-        </main>
-      </div>
-    );
+        </div>
+      </header>
+      {auth.isDemo && <div className="border-b border-[#e9d2aa] bg-[#fbf1dc] px-4 py-1.5 text-center text-[11px] font-semibold text-[#76551d]">
+        Rekker Trade B2B Wholesale Portal · Demo Mode with KRA eTIMS invoices, multi-warehouse dispatch, and supplier procurement.
+      </div>}
+      <main className="mx-auto max-w-[1600px] px-4 py-6 md:px-8 md:py-8 enter">
+        <Suspense fallback={<LoadingScreen label="Loading Rekker Trade" />}>
+          <TradePage />
+        </Suspense>
+      </main>
+    </div>;
   }
-
   return <div className="app-shell">
     <div className="flex min-h-[100dvh]">
       {mobileOpen && <button aria-label="Close navigation" className="fixed inset-0 z-30 bg-stone-950/40 md:hidden" onClick={() => setMobileOpen(false)} data-testid="button-close-nav-overlay" />}
@@ -405,14 +348,14 @@ function AppFrame() {
         </div>
         <div className="mt-6 flex-1 overflow-y-auto px-3">
           <div className="mb-2 mt-6 px-3 text-[10px] font-bold uppercase tracking-[.16em] text-stone-400">People operations</div>{renderNav(visibleWorkNav)}
-          <div className="mb-2 mt-6 px-3 text-[10px] font-bold uppercase tracking-[.16em] text-stone-400">Governance</div>{renderNav(governanceNav)}
-          <div className="mb-2 mt-6 px-3 text-[10px] font-bold uppercase tracking-[.16em] text-stone-400">Labs &amp; Preview</div>{renderNav(labsNav)}
+          <div className="mb-2 mt-6 px-3 text-[10px] font-bold uppercase tracking-[.16em] text-stone-400">Labs &amp; Extensions</div>{renderNav(workforceErpNav)}
+          <div className="mb-2 mt-6 px-3 text-[10px] font-bold uppercase tracking-[.16em] text-stone-400">Governance</div>{renderNav(nav.slice(primaryNav.length + visibleWorkNav.length + workforceErpNav.length))}
         </div>
         <div className="border-t border-stone-100 p-3">
-          <div className="mb-2 grid grid-cols-3 gap-1">
-            <a href="https://rekker.co.ke/" target="_blank" rel="noreferrer" className="flex items-center justify-center rounded-lg border border-stone-200 py-1.5 text-[10px] font-semibold text-stone-700 hover:bg-stone-50" data-testid="link-ext-rekker">rekker.co.ke ↗</a>
-            <a href="https://shop.rekker.co.ke/" target="_blank" rel="noreferrer" className="flex items-center justify-center rounded-lg border border-stone-200 py-1.5 text-[10px] font-semibold text-stone-700 hover:bg-stone-50" data-testid="link-ext-shop">shop.rekker ↗</a>
-            <a href="/trade" target="_blank" rel="noreferrer" className="flex items-center justify-center rounded-lg border border-red-200 bg-red-50/50 py-1.5 text-[10px] font-bold text-[#C71D1D] hover:bg-red-100" data-testid="link-ext-trade">trade.rekker ↗</a>
+          <div className="mb-2 grid grid-cols-2 gap-1.5">
+            <a href="https://rekker.co.ke/" target="_blank" rel="noreferrer" className="flex items-center justify-center rounded-lg border border-stone-200 py-1.5 text-[11px] font-semibold text-stone-700 hover:bg-stone-50" data-testid="link-ext-rekker">rekker.co.ke ↗</a>
+            <a href="https://shop.rekker.co.ke/" target="_blank" rel="noreferrer" className="flex items-center justify-center rounded-lg border border-stone-200 py-1.5 text-[11px] font-semibold text-stone-700 hover:bg-stone-50" data-testid="link-ext-shop">shop.rekker ↗</a>
+            <Link href="/trade" className="col-span-2 flex items-center justify-center rounded-lg border border-red-200 bg-red-50/50 py-1.5 text-[11px] font-bold text-[#C71D1D] hover:bg-red-100" data-testid="link-ext-trade">trade.rekker ↗</Link>
           </div>
           <div className="mb-3 rounded-xl bg-[#f7f4f0] p-3">
             <div className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[#338956]" /><span className="text-xs font-bold text-stone-800">{auth.isDemo ? 'Demo workspace' : 'Live workspace'}</span></div>
@@ -426,10 +369,9 @@ function AppFrame() {
           <div className="flex items-center gap-3">
             <button className="btn btn-ghost min-h-9 px-2 md:hidden" onClick={() => setMobileOpen(true)} aria-label="Open menu" data-testid="button-open-menu"><Menu size={19} /></button>
             <span className="text-[11px] font-semibold text-stone-400">REKKER /</span><span className="text-xs font-bold text-stone-800">{nav.find(n => n.href === location)?.label ?? (location.startsWith('/people/') ? 'Employee profile' : 'PeopleOS')}</span>
-            <a href="/trade" target="_blank" rel="noreferrer" className="hidden items-center gap-1.5 rounded-full border border-red-200 bg-red-50/80 px-2.5 py-1 text-[11px] font-bold text-[#C71D1D] hover:bg-red-100 sm:inline-flex" title="Launch Rekker Trade B2B Wholesale Platform in new window">
-              <ShoppingBag size={12} />
-              <span>trade.rekker.co.ke ↗</span>
-            </a>
+            <Link href="/trade" className="hidden items-center gap-1.5 rounded-full border border-red-200 bg-red-50/80 px-2.5 py-1 text-[11px] font-bold text-[#C71D1D] hover:bg-red-100 sm:inline-flex" title="Open Rekker Trade B2B Wholesale Platform">
+              <ShoppingBag size={12} /><span>trade.rekker.co.ke ↗</span>
+            </Link>
           </div>
           <div className="relative flex items-center gap-2 md:gap-3">
             <button onClick={() => setSearchOpen(true)} className="hidden items-center gap-2 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs text-stone-500 hover:border-stone-300 sm:inline-flex" data-testid="button-global-search">
@@ -487,7 +429,6 @@ function AppFrame() {
             <Route path="/reports" component={ReportsPage} />
             <Route path="/workforce-erp" component={WorkforceErpPage} />
             <Route path="/hr-cases" component={HrCasesPage} />
-            <Route path="/trade" component={TradePage} />
             <Route component={NotFound} />
           </Switch>
           </Suspense>
@@ -640,35 +581,14 @@ function OverviewPage() {
         <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-stone-100"><div className="h-full rounded-full bg-[#338956]" style={{ width: `${Math.min(100, dept.budgetedPositions ? dept.headcount / dept.budgetedPositions * 100 : 0)}%` }} /></div>
       </div>)}</div> : <EmptyState title="No department data" message="Department information will appear when available to your role." />}
     </section>
-    <section className="surface mt-4 border border-stone-200 bg-gradient-to-r from-stone-50 via-white to-red-50/40 p-5 md:p-6" data-testid="section-trade-banner">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3.5">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-red-100 text-[#C71D1D] shadow-sm">
-            <ShoppingBag size={22} />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="rounded bg-stone-100 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-stone-600">External B2B Platform</span>
-              <span className="font-mono text-xs font-bold text-[#C71D1D]">trade.rekker.co.ke</span>
-            </div>
-            <h2 className="mt-1 font-display text-lg font-bold text-stone-900">Rekker Trade Wholesale Platform</h2>
-            <p className="mt-0.5 text-xs text-stone-600">Standalone commercial trading portal for external buyers, distributors, carton wholesale orders &amp; KRA eTIMS invoices.</p>
-          </div>
-        </div>
-        <a href="/trade" target="_blank" rel="noreferrer" className="btn btn-primary min-h-9 px-4 text-xs font-bold whitespace-nowrap bg-[#C71D1D] hover:bg-red-800 text-white shadow" data-testid="link-launch-trade-portal">
-          Launch trade.rekker ↗
-        </a>
-      </div>
-    </section>
-
     <section className="surface mt-4 p-5 md:p-6">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="font-display text-lg font-semibold text-stone-900">Operational readiness &amp; quick controls</h2>
-          <p className="mt-1 text-xs text-stone-500">Live plant shift coverage, fleet NTSA compliance, and workforce operations</p>
+          <p className="mt-1 text-xs text-stone-500">Live plant shift coverage, fleet NTSA compliance, and intelligent modules</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/workforce-erp" className="btn btn-primary min-h-8 px-3 text-xs bg-stone-900 hover:bg-stone-800 text-white font-bold"><Factory size={13} /> Workforce ERP</Link>
+          <Link href="/workforce-erp" className="btn btn-secondary min-h-8 px-3 text-xs">Workforce ERP <ArrowRight size={13} /></Link>
           {auth.data?.canViewPayroll && <Link href="/payroll" className="btn btn-secondary min-h-8 px-3 text-xs">Payroll &amp; GL <ArrowRight size={13} /></Link>}
           <Link href="/agent-hub" className="btn btn-secondary min-h-8 px-3 text-xs">Rekker AI Hub <Sparkles size={13} /></Link>
         </div>
@@ -680,7 +600,9 @@ function OverviewPage() {
               <span>{h.unitType} shift</span>
               <span className={h.coveragePct < 100 ? 'text-amber-700' : 'text-emerald-700'}>{h.coveragePct}%</span>
             </div>
-            <p className="mt-1.5 font-display text-lg font-semibold text-stone-900">{h.present} / {h.scheduled} active</p>
+            <p className="mt-1.5 font-display text-lg font-semibold text-stone-900">
+              {h.present ?? h.presentEligibleHeadcount ?? 0} / {h.required ?? h.requiredHeadcount ?? h.scheduled ?? h.scheduledHeadcount ?? 0} active
+            </p>
           </Link>
         ))}
         <Link href="/hr-cases" className="rounded-xl border border-stone-200 p-3.5 text-xs transition-colors hover:bg-stone-50">
@@ -1054,9 +976,10 @@ function LeavePage() {
     const leaveType = String(fd.get('leaveType') ?? '');
     const startDate = String(fd.get('startDate') ?? '');
     const endDate = String(fd.get('endDate') ?? '');
+    const halfDay = String(fd.get('halfDay') ?? 'none');
     if (!leaveType || !startDate || !endDate || endDate < startDate) return;
     try {
-      const data = await apiPost<{ workingDays: number; hasOverlap: boolean; recommendation?: LeaveRecommendationResult }>('/api/leave/requests/preview', { employeeId, leaveType, startDate, endDate });
+      const data = await apiPost<{ workingDays: number; hasOverlap: boolean; recommendation?: LeaveRecommendationResult }>('/api/leave/requests/preview', { employeeId, leaveType, startDate, endDate, halfDay });
       setPreviewState(data);
     } catch {
       setPreviewState(null);
@@ -1110,8 +1033,55 @@ function LeavePage() {
       },
     }, { onSuccess: refresh });
   };
-  return <div><PageHeading eyebrow="People operations / Time away" title="Leave management" description="Review requests against team coverage and keep leave decisions moving." action={<button className="btn btn-primary" disabled={!activePolicies.length} onClick={() => setShowForm(true)} data-testid="button-new-leave"><Plus size={15} /> Request leave</button>} />
+  const [leaveEmpId, setLeaveEmpId] = useState('');
+  const [leaveTypeCode, setLeaveTypeCode] = useState('');
+  const [leaveStart, setLeaveStart] = useState('');
+  const [leaveEnd, setLeaveEnd] = useState('');
+  const [leaveHalfDay, setLeaveHalfDay] = useState<'none' | 'am' | 'pm'>('none');
+  const [leavePreview, setLeavePreview] = useState<{
+    effectiveWorkingDays: number;
+    calendarDays: number;
+    excludedHolidayDates?: string[];
+    excludedRestDates?: string[];
+    overlapsSelf?: boolean;
+    departmentConflicts?: Array<{ employeeName: string; startDate: string; endDate: string; status: string }>;
+    projectedCoveragePct?: number;
+    minimumCoverWarning?: string | null;
+    balanceSummary?: {
+      policyConfigured: boolean;
+      remainingBeforeRequest: number;
+      remainingAfterRequest: number;
+    };
+  } | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+
+  const runLeavePreview = async () => {
+    if (!leaveStart || !leaveEnd) {
+      setPreviewError('Select start and end dates first.');
+      return;
+    }
+    setPreviewLoading(true);
+    setPreviewError(null);
+    try {
+      const result = await apiPost<typeof leavePreview>('/api/leave/requests/preview', {
+        employeeId: leaveEmpId,
+        leaveType: leaveTypeCode || activePolicies[0]?.code || 'annual',
+        startDate: leaveStart,
+        endDate: leaveEnd,
+        halfDay: leaveHalfDay,
+      });
+      setLeavePreview(result);
+    } catch (err) {
+      setPreviewError(err instanceof Error ? err.message : 'Unable to preview leave breakdown.');
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  return <div><PageHeading eyebrow="People operations / Time away" title="Leave management" description="Review requests against team coverage and keep leave decisions moving." action={<button className="btn btn-primary" disabled={!activePolicies.length} onClick={() => { setLeavePreview(null); setPreviewError(null); setShowForm(true); }} data-testid="button-new-leave"><Plus size={15} /> Request leave</button>} />
     <LeaveCoverageAndCalendarPanel canManageSettings={Boolean(auth.data?.canManageSettings || auth.data?.canManagePeople)} />
+    <InteractiveLeaveCalendar />
     <section className="surface mb-4 p-4 md:p-5" data-testid="section-leave-balances">
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div><h2 className="font-display text-lg font-semibold text-stone-900">Leave balances</h2><p className="mt-1 text-xs leading-5 text-stone-500">Remaining days subtract both approved leave and pending requests. Monthly policies accrue as the year progresses.</p></div>
@@ -1122,7 +1092,7 @@ function LeavePage() {
       </div>
       {balances.isLoading ? <div className="skeleton h-24" data-testid="state-leave-balances-loading" /> :
         balances.isError ? <ErrorState title="Leave balances could not load" onRetry={() => balances.refetch()} /> :
-        !policies.data?.length ? <EmptyState title="Leave policies are not configured" message={canManagePolicies ? "Add organization leave types and their entitlement rules below." : "Your HR team has not configured leave types and entitlement rules yet."} /> :
+        !policies.data?.length ? <EmptyState title="Leave policies are not configured" message={canManagePolicies ? "Add organization leave types and their entitlement rules below. No statutory amounts are pre-filled." : "Your HR team has not configured leave types and entitlement rules yet."} /> :
         !visibleBalances.length ? <EmptyState title="No balances for this year" message="No leave policies or employee balances were returned for the selected year." /> :
         <div className="overflow-x-auto">
           <table className="w-full min-w-[700px] text-left text-xs" data-testid="table-leave-balances">
@@ -1133,14 +1103,14 @@ function LeavePage() {
             <tbody>{visibleBalances.map(balance => <tr className="border-b border-stone-100 last:border-0" key={`${balance.employeeId}-${balance.leaveType}`} data-testid={`row-leave-balance-${balance.employeeId}-${balance.leaveType}`}>
               {canChooseBalanceEmployee && !balanceEmployeeId && <td className="px-3 py-3 font-semibold text-stone-700">{balance.employeeName}</td>}
               <td className="px-3 py-3"><p className="font-semibold text-stone-800">{balance.leaveTypeName}{!balance.active && <span className="ml-2 rounded-full bg-stone-100 px-2 py-0.5 text-[9px] font-bold text-stone-500">Inactive</span>}</p><p className="mt-1 text-[10px] text-stone-400">{balance.accrualMethod === 'monthly' ? `${balance.accruedDays} of ${balance.entitlementDays} accrued` : 'Annual allocation'} · {balance.year}</p></td>
-              <td className="px-3 py-3 text-stone-600">{balance.entitlementDays} days</td><td className="px-3 py-3 text-stone-600">{balance.usedDays} days</td><td className="px-3 py-3 text-stone-600">{balance.pendingDays} days</td>
-              <td className={`px-3 py-3 font-bold ${balance.remainingDays < 0 ? 'text-[#a91919]' : 'text-[#34734d]'}`}>{balance.remainingDays} days</td>
+              <td className="px-3 py-3 text-stone-600 tabular-nums">{balance.entitlementDays} days</td><td className="px-3 py-3 text-stone-600 tabular-nums">{balance.usedDays} days</td><td className="px-3 py-3 text-stone-600 tabular-nums">{balance.pendingDays} days</td>
+              <td className={`px-3 py-3 font-bold tabular-nums ${balance.remainingDays < 0 ? 'text-[#a91919]' : 'text-[#34734d]'}`}>{balance.remainingDays} days</td>
             </tr>)}</tbody>
           </table>
         </div>}
     </section>
     {canManagePolicies && <section className="surface mb-4 p-4 md:p-5" data-testid="section-leave-policies">
-      <div className="mb-4 flex items-start justify-between gap-3"><div><h2 className="font-display text-lg font-semibold text-stone-900">Organization leave policies</h2><p className="mt-1 text-xs text-stone-500">Kenya Employment Act 2007 defaults are pre-populated for demo review (marked for legal counsel verification) and can be customized by HR.</p></div><button className="btn btn-secondary min-h-9 shrink-0 px-3" onClick={() => { setEditingPolicy(null); setPolicyFormError(false); setShowPolicyForm(true); }} data-testid="button-add-leave-policy"><Plus size={14} /> Add leave type</button></div>
+      <div className="mb-4 flex items-start justify-between gap-3"><div><h2 className="font-display text-lg font-semibold text-stone-900">Organization leave policies</h2><p className="mt-1 text-xs text-stone-500">Set entitlements and accrual for this organization. Entitlement amounts are not pre-populated.</p></div><button className="btn btn-secondary min-h-9 shrink-0 px-3" onClick={() => { setEditingPolicy(null); setPolicyFormError(false); setShowPolicyForm(true); }} data-testid="button-add-leave-policy"><Plus size={14} /> Add leave type</button></div>
       {policies.isLoading ? <div className="skeleton h-16" data-testid="state-leave-policies-loading" /> :
         policies.isError ? <ErrorState title="Leave policies could not load" onRetry={() => policies.refetch()} /> :
         !policies.data?.length ? <EmptyState title="No leave types yet" message="Add your organization's leave types and rules. You choose the entitlement and whether it accrues annually or monthly." /> :
@@ -1151,7 +1121,7 @@ function LeavePage() {
       {updatePolicy.isError && !showPolicyForm && <p className="mt-3 text-xs text-[#a91919]" data-testid="text-leave-policy-toggle-error">The leave policy status could not be changed. Refresh and try again.</p>}
     </section>}
     <div className="mb-4 grid gap-3 sm:grid-cols-3">
-      {['pending','approved','rejected'].map(s => <div className="surface px-4 py-3" key={s} data-testid={`card-leave-summary-${s}`}><p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">{s} requests</p><p className="mt-1 font-display text-2xl font-semibold text-stone-900">{list.data?.filter(r => r.status === s).length ?? '—'}</p></div>)}
+      {['pending','approved','rejected'].map(s => <div className="surface px-4 py-3" key={s} data-testid={`card-leave-summary-${s}`}><p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">{s} requests</p><p className="mt-1 font-display text-2xl font-semibold text-stone-900 tabular-nums">{list.data?.filter(r => r.status === s).length ?? '—'}</p></div>)}
     </div>
     <section className="surface p-4 md:p-5">
       <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center"><div><h2 className="font-display text-lg font-semibold text-stone-900">Leave requests</h2><p className="mt-1 text-xs text-stone-500">Records visible to your account</p></div><select className="field w-full sm:w-48" value={filter} onChange={e => setFilter(e.target.value)} aria-label="Filter leave status" data-testid="select-leave-status"><option value="">All statuses</option>{['pending','approved','rejected','cancelled'].map(s => <option key={s} value={s}>{s}</option>)}</select></div>
@@ -1221,15 +1191,50 @@ function LeavePage() {
         </div>
       )}
     </section>
+
     {showForm && <Modal title="Request time away" onClose={() => { setShowForm(false); setPreviewState(null); }} testId="dialog-create-leave">
-      <form className="space-y-4" data-testid="form-leave-request" onChange={e => void previewLeaveForm(e.currentTarget)} onSubmit={e => { e.preventDefault(); const fd = new FormData(e.currentTarget); const data: LeaveRequestInput = { employeeId: String(fd.get('employeeId') ?? ''), leaveType: String(fd.get('leaveType')), startDate: String(fd.get('startDate')), endDate: String(fd.get('endDate')), reason: String(fd.get('reason')).trim() }; create.mutate({ data }, { onSuccess: () => { refresh(); setShowForm(false); setPreviewState(null); } }); }}>
-        <label><span className="label">Employee</span><select className="field" name="employeeId" required data-testid="select-leave-employee"><option value="">Select a permitted employee record</option>{employees.data?.items.map(e => <option key={e.id} value={e.id}>{e.firstName} {e.lastName} · {e.departmentName}</option>)}</select><span className="mt-1 block text-[10px] text-stone-400">Only employee records returned for your account are listed.</span></label>
-        <label><span className="label">Leave type</span><select className="field" name="leaveType" required disabled={!activePolicies.length} data-testid="select-leave-type"><option value="">Select a configured leave type</option>{activePolicies.map(policy => <option key={policy.code} value={policy.code}>{policy.name} · {policy.entitlementDays} days/year</option>)}</select></label>
-        <div className="grid gap-3 sm:grid-cols-2"><Field name="startDate" label="First day away" type="date" required /><Field name="endDate" label="Last day away" type="date" required /></div>
+      <form className="space-y-4" data-testid="form-leave-request" onChange={e => void previewLeaveForm(e.currentTarget)} onSubmit={e => { e.preventDefault(); const fd = new FormData(e.currentTarget); const data: LeaveRequestInput & { halfDay?: 'none' | 'am' | 'pm' } = { employeeId: String(fd.get('employeeId') ?? ''), leaveType: String(fd.get('leaveType')), startDate: String(fd.get('startDate')), endDate: String(fd.get('endDate')), reason: String(fd.get('reason')).trim(), halfDay: leaveHalfDay }; create.mutate({ data: data as LeaveRequestInput }, { onSuccess: () => { refresh(); setShowForm(false); setPreviewState(null); } }); }}>
+        <label><span className="label">Employee</span><select className="field" name="employeeId" value={leaveEmpId} onChange={e => setLeaveEmpId(e.target.value)} required data-testid="select-leave-employee"><option value="">Select a permitted employee record</option>{employees.data?.items.map(e => <option key={e.id} value={e.id}>{e.firstName} {e.lastName} · {e.departmentName}</option>)}</select><span className="mt-1 block text-[10px] text-stone-400">Only employee records returned for your account are listed.</span></label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label><span className="label">Leave type</span><select className="field" name="leaveType" value={leaveTypeCode} onChange={e => setLeaveTypeCode(e.target.value)} required disabled={!activePolicies.length} data-testid="select-leave-type"><option value="">Select a configured leave type</option>{activePolicies.map(policy => <option key={policy.code} value={policy.code}>{policy.name} · {policy.entitlementDays} days/year</option>)}</select></label>
+          <label><span className="label">Duration Mode</span><select className="field" name="halfDay" value={leaveHalfDay} onChange={e => setLeaveHalfDay(e.target.value as 'none' | 'am' | 'pm')} data-testid="select-leave-halfday"><option value="none">Full working days</option><option value="am">Half day — Morning (AM)</option><option value="pm">Half day — Afternoon (PM)</option></select></label>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label><span className="label">First day away</span><input name="startDate" type="date" value={leaveStart} onChange={e => setLeaveStart(e.target.value)} className="field" required data-testid="input-employee-startDate" /></label>
+          <label><span className="label">Last day away</span><input name="endDate" type="date" value={leaveEnd} onChange={e => setLeaveEnd(e.target.value)} className="field" required data-testid="input-employee-endDate" /></label>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stone-200 bg-[#faf8f5] p-3 text-xs">
+          <span className="text-stone-600">Calculate effective working days excluding Kenya holidays &amp; team overlaps before submitting.</span>
+          <button type="button" onClick={() => void runLeavePreview()} disabled={previewLoading} className="btn btn-secondary min-h-8 px-3 text-xs" data-testid="button-preview-leave">
+            {previewLoading ? 'Calculating…' : 'Preview Days & Conflicts'}
+          </button>
+        </div>
+        {previewError && <p className="text-xs text-[#9b1c1c]">{previewError}</p>}
         {previewState && <div className={`rounded-xl border p-3 text-xs ${previewState.recommendation?.recommended ? 'border-emerald-200 bg-emerald-50/70 text-emerald-900' : 'border-amber-200 bg-amber-50/70 text-amber-900'}`} data-testid="box-leave-preview">
           <p className="font-semibold">Calculated working days: {previewState.workingDays}</p>
           {previewState.recommendation && <p className="mt-1">{previewState.recommendation.explanation}</p>}
         </div>}
+        {leavePreview && (
+          <div className="space-y-2 rounded-xl border border-stone-200 bg-white p-3.5 text-xs tabular-nums" data-testid="panel-leave-preview">
+            <div className="flex flex-wrap items-center justify-between gap-2 font-semibold text-stone-800">
+              <span>Deducted Working Days: <strong className="text-[#C71D1D]">{leavePreview.effectiveWorkingDays}</strong> (Calendar span: {leavePreview.calendarDays})</span>
+              {leavePreview.projectedCoveragePct !== undefined && <span>Projected Team Coverage: <strong>{leavePreview.projectedCoveragePct}%</strong></span>}
+            </div>
+            {(leavePreview.excludedHolidayDates?.length ?? 0) > 0 && (
+              <p className="text-[11px] text-emerald-700">Excluded Public Holidays: {leavePreview.excludedHolidayDates?.join(', ')}</p>
+            )}
+            {leavePreview.minimumCoverWarning && (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-[11px] font-semibold text-amber-900">
+                {leavePreview.minimumCoverWarning}
+              </p>
+            )}
+            {leavePreview.balanceSummary?.policyConfigured && (
+              <p className="text-[11px] text-stone-600">
+                Remaining Balance Estimate: {leavePreview.balanceSummary.remainingBeforeRequest} → <strong>{leavePreview.balanceSummary.remainingAfterRequest}</strong> days
+              </p>
+            )}
+          </div>
+        )}
         <label><span className="label">Reason</span><textarea className="field min-h-24 resize-y" name="reason" minLength={3} maxLength={1000} required placeholder="Add context for your manager" data-testid="input-leave-reason" /></label>
         {create.isError && <p className="text-xs text-[#a91919]" data-testid="text-leave-create-error">{create.error instanceof Error ? create.error.message : 'Request could not be submitted. Check the dates, available balance, and leave type.'}</p>}
         <div className="flex justify-end gap-2 border-t border-stone-100 pt-4"><button type="button" className="btn btn-secondary" onClick={() => setShowForm(false)} data-testid="button-cancel-leave">Cancel</button><button className="btn btn-primary" disabled={create.isPending || !activePolicies.length} data-testid="button-submit-leave">{create.isPending ? 'Submitting…' : 'Submit request'}</button></div>
@@ -1352,14 +1357,99 @@ function ApprovalsPage() {
   </div>;
 }
 
+interface AuditVerificationResult {
+  valid: boolean;
+  checkedCount: number;
+  firstSeq: number | null;
+  lastSeq: number | null;
+  tailHash: string | null;
+  reason: string | null;
+  verifiedAt: string;
+}
+
+interface SensitiveAccessRow {
+  id: string;
+  occurredAt: string;
+  actorRole: string;
+  targetEmployeeId: string;
+  fieldsAccessed: string[];
+  reason: string;
+}
+
 function AuditPage() {
   const auth = useGetAuthContext();
   const audit = useListAuditEvents({ limit: 100 }, { query: { enabled: !!auth.data?.canViewAudit, queryKey: getListAuditEventsQueryKey({ limit: 100 }) } });
+  const sensitiveQuery = useQuery({
+    queryKey: ['admin-sensitive-access'],
+    queryFn: () => apiGet<{ items: SensitiveAccessRow[]; total: number }>('/api/admin/sensitive-access'),
+    enabled: !!auth.data?.canViewAudit,
+  });
+  const [chainResult, setChainResult] = useState<AuditVerificationResult | null>(null);
+  const [verifying, setVerifying] = useState(false);
+
+  const handleVerifyChain = async () => {
+    setVerifying(true);
+    try {
+      const res = await apiGet<AuditVerificationResult>('/api/admin/audit/verify');
+      setChainResult(res);
+    } finally {
+      setVerifying(false);
+    }
+  };
+
   if (auth.isLoading) return <LoadingScreen label="Checking audit access" />;
   if (!auth.data?.canViewAudit) return <div><PageHeading eyebrow="Governance" title="Audit trail" /><div className="surface"><EmptyState title="Restricted area" message="Audit events are available only to designated audit roles. Ask your system administrator if your role should include this access." /></div></div>;
   if (audit.isLoading) return <LoadingScreen label="Loading audit events" />;
   if (audit.isError) return <ErrorState title="Audit events could not load" onRetry={() => audit.refetch()} />;
-  return <div><PageHeading eyebrow="Governance / Record of changes" title="Audit trail" description="A chronological record of actions returned for your authorized audit view." action={<button type="button" onClick={() => void triggerCsvDownload('/api/audit-events/export.csv', 'rekker-audit-log.csv')} className="btn btn-outline text-xs" data-testid="button-export-audit-csv"><Download size={14} /> Export CSV</button>} />
+  return <div className="space-y-4"><PageHeading eyebrow="Governance / Record of changes" title="Audit trail" description="A chronological, SHA-256 hash-chained record of critical HR, payroll, and sensitive PII actions." action={<button type="button" onClick={() => void handleVerifyChain()} disabled={verifying} className="btn btn-primary text-xs" data-testid="button-verify-audit-chain"><ShieldCheck size={15} /> {verifying ? 'Verifying…' : 'Verify Audit Hash Chain'}</button>} />
+    {chainResult && (
+      <div className={`surface flex flex-wrap items-center justify-between gap-3 p-4 text-xs ${chainResult.valid ? 'border-emerald-200 bg-emerald-50/60 text-emerald-950' : 'border-red-200 bg-red-50 text-red-950'}`} data-testid="banner-audit-chain-verify">
+        <div className="flex items-center gap-2.5">
+          {chainResult.valid ? <ShieldCheck size={17} className="text-emerald-700" /> : <ShieldAlert size={17} className="text-[#C71D1D]" />}
+          <div>
+            <p className="font-bold">
+              {chainResult.valid ? 'SHA-256 Hash Chain Verified Intact' : 'Audit Hash Chain Integrity Alert'}
+            </p>
+            <p className="mt-0.5 text-[11px] tabular-nums">
+              Checked {chainResult.checkedCount} events (seq {chainResult.firstSeq ?? '—'}–{chainResult.lastSeq ?? '—'}) · Tail SHA-256: <span className="font-mono">{chainResult.tailHash ? chainResult.tailHash.slice(0, 16) : '—'}</span>
+              {chainResult.reason ? ` · ${chainResult.reason}` : ''}
+            </p>
+          </div>
+        </div>
+        <span className="font-mono text-[10px] text-stone-500">{formatDate(chainResult.verifiedAt)}</span>
+      </div>
+    )}
+
+    <section className="surface p-4 md:p-5" data-testid="section-sensitive-access-log">
+      <div className="flex items-center justify-between border-b border-stone-100 pb-3">
+        <div>
+          <h2 className="font-display text-base font-semibold text-stone-900">Sensitive PII Access Ledger (Kenya DPA s.41)</h2>
+          <p className="text-xs text-stone-500">Every view of KRA PIN, National ID, NSSF, SHA, or emergency contact identifiers is recorded here.</p>
+        </div>
+        <span className="text-[11px] font-semibold text-stone-500 tabular-nums">{sensitiveQuery.data?.total ?? 0} access events</span>
+      </div>
+      {(sensitiveQuery.data?.items?.length ?? 0) === 0 ? (
+        <p className="mt-3 text-xs text-stone-500">No sensitive PII inspections logged in the current session yet.</p>
+      ) : (
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead><tr className="border-b border-stone-200 text-[10px] font-bold uppercase tracking-wider text-stone-400"><th className="py-2 pr-3">Role</th><th className="py-2 pr-3">Target Employee</th><th className="py-2 pr-3">Fields Accessed</th><th className="py-2 pr-3">Purpose</th><th className="py-2">Time</th></tr></thead>
+            <tbody className="divide-y divide-stone-100">
+              {(sensitiveQuery.data?.items ?? []).slice(0, 8).map(item => (
+                <tr key={item.id}>
+                  <td className="py-2 pr-3 font-semibold capitalize text-stone-800">{item.actorRole.replaceAll('_', ' ')}</td>
+                  <td className="py-2 pr-3 font-mono text-[11px] text-stone-600">{item.targetEmployeeId.slice(0, 12)}…</td>
+                  <td className="py-2 pr-3 font-mono text-[11px] text-stone-700">{item.fieldsAccessed.join(', ')}</td>
+                  <td className="py-2 pr-3 text-stone-600">{item.reason}</td>
+                  <td className="py-2 text-stone-500 tabular-nums">{new Date(item.occurredAt).toLocaleTimeString('en-KE', { hour: '2-digit', minute: '2-digit' })}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+
     {!audit.data?.length ? <div className="surface"><EmptyState title="No audit events" message="No events were returned for this timeline." /></div> :
     <div className="surface divide-y divide-stone-100">{audit.data.map((event,i) => <div className="flex gap-4 p-4 md:p-5" key={event.id} data-testid={`row-audit-event-${event.id}`}>
       <div className="flex w-20 shrink-0 flex-col items-end pt-1 text-right"><span className="text-[10px] font-bold text-stone-700">{formatDate(event.occurredAt)}</span><span className="mt-1 text-[10px] text-stone-400">{new Date(event.occurredAt).toLocaleTimeString('en-KE',{hour:'2-digit',minute:'2-digit'})}</span></div>
@@ -1473,11 +1563,13 @@ function DiagnosticsPage() {
             {diag && <span className="rounded-full border border-stone-200 bg-stone-50 px-2.5 py-1 text-[10px] font-semibold text-stone-600">Runtime: {diag.application.nodeVersion} · Uptime {diag.application.uptimeSeconds}s</span>}
           </div>
         </div>
+
         {(diagnosticsQuery.isError || readyzQuery.isError) && (
           <div className="mt-4 rounded-xl border border-[#f2c8c8] bg-[#fdf2f2] p-4 text-xs text-[#9b1c1c]" data-testid="error-diagnostics-probe">
             Diagnostic probe request failed ({diagnosticsQuery.error instanceof Error ? diagnosticsQuery.error.message : 'Unable to reach diagnostics service'}). Failure is surfaced transparently without mock substitution.
           </div>
         )}
+
         {diag && (diag.configErrors.length > 0 || diag.configWarnings.length > 0) && (
           <div className="mt-4 space-y-2">
             {diag.configErrors.map((errMsg, idx) => (
@@ -1492,6 +1584,7 @@ function DiagnosticsPage() {
             ))}
           </div>
         )}
+
         {diag ? (
           <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {diag.subsystems.map((sub) => (
@@ -1509,6 +1602,7 @@ function DiagnosticsPage() {
         ) : (
           <div className="mt-5 rounded-xl border border-stone-200 bg-stone-50 p-4 text-xs text-stone-500">Loading subsystem telemetry...</div>
         )}
+
         {diag && (
           <div className="mt-6">
             <h3 className="text-xs font-bold uppercase tracking-[.12em] text-stone-500">Integration Registry</h3>
@@ -1563,6 +1657,25 @@ function SettingsPage() {
   const securityQuery = useQuery({
     queryKey: ['security-status'],
     queryFn: () => apiGet<any>('/api/security/status'),
+    enabled: canInspectSettings,
+  });
+  const permsCtx = usePermissions();
+  const accessReportQuery = useQuery({
+    queryKey: ['admin-access-report'],
+    queryFn: () => apiGet<{
+      roles: Array<{
+        role: string;
+        defaultScope: string;
+        permissionCount: number;
+        canReadSensitivePii: boolean;
+        canApprovePayroll: boolean;
+        canVerifyStatutory: boolean;
+        sodSelfConflicts: Array<{ ruleId: string; description: string }>;
+      }>;
+      sodConflictRules: Array<{ id: string; title: string; conflictingPermissions: string[]; rationale: string }>;
+      activeDelegations: Array<{ id: string; delegatorName: string; delegateName: string; scope: string; endsAt: string }>;
+      recentSensitiveAccessCount: number;
+    }>('/api/admin/access-report'),
     enabled: canInspectSettings,
   });
   const orgSettingsQuery = useQuery({
@@ -1746,6 +1859,61 @@ function SettingsPage() {
           </div>
         </section>}
       </>}
+
+      {accessReportQuery.data && (
+        <section className="surface mt-4 p-5 md:p-7" data-testid="section-access-report">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="font-display text-lg font-semibold text-stone-900">
+                Access Governance Report &amp; Segregation of Duties (SoD) Matrix
+              </h2>
+              <p className="mt-1 text-xs text-stone-500">
+                Live authorization matrix showing role scope boundaries, sensitive PII entitlements, and maker-checker SoD rules. Your resolved scope: <span className="font-mono font-bold text-stone-800">{permsCtx.data?.defaultScope ?? 'organization'}</span> ({permsCtx.data?.permissions?.length ?? 0} grants).
+              </p>
+            </div>
+            <span className="rounded-md bg-stone-100 px-2.5 py-1 text-[11px] font-semibold text-stone-700 tabular-nums">
+              {accessReportQuery.data.activeDelegations.length} active delegation(s)
+            </span>
+          </div>
+
+          <div className="mt-4 overflow-x-auto rounded-xl border border-stone-200">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-stone-200 bg-[#f7f4ef] text-[10px] font-bold uppercase tracking-wider text-stone-500">
+                <tr>
+                  <th className="px-3 py-2.5">Role</th>
+                  <th className="px-3 py-2.5">Scope</th>
+                  <th className="px-3 py-2.5 text-right">Grants</th>
+                  <th className="px-3 py-2.5">Sensitive PII</th>
+                  <th className="px-3 py-2.5">Payroll Approve</th>
+                  <th className="px-3 py-2.5">Verify Tax</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100 tabular-nums">
+                {accessReportQuery.data.roles.map((r) => (
+                  <tr key={r.role} className="hover:bg-stone-50/70">
+                    <td className="px-3 py-2 font-semibold capitalize text-stone-800">{r.role.replaceAll('_', ' ')}</td>
+                    <td className="px-3 py-2 font-mono text-[11px] text-stone-600">{r.defaultScope}</td>
+                    <td className="px-3 py-2 text-right font-mono">{r.permissionCount}</td>
+                    <td className="px-3 py-2">{r.canReadSensitivePii ? 'Yes' : 'Masked'}</td>
+                    <td className="px-3 py-2">{r.canApprovePayroll ? 'Yes' : 'No'}</td>
+                    <td className="px-3 py-2">{r.canVerifyStatutory ? 'Yes' : 'No'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="mt-4 grid gap-3 md:grid-cols-2 text-xs">
+            {accessReportQuery.data.sodConflictRules.map((rule) => (
+              <div key={rule.id} className="rounded-xl border border-stone-200 bg-[#faf8f5] p-3.5">
+                <p className="font-bold text-stone-800">{rule.title}</p>
+                <p className="mt-1 text-stone-600">{rule.rationale}</p>
+                <p className="mt-1 font-mono text-[10px] text-stone-500">Conflicting pair: {rule.conflictingPermissions.join(' + ')}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </>}
   </div>;
 }
@@ -1754,7 +1922,7 @@ function PhasePage({ title }: { title: string }) {
   return <div><PageHeading eyebrow="People operations / Planned module" title={title} description="This area is part of the PeopleOS navigation, but is not yet configured for operational use." />
     <section className="surface relative overflow-hidden p-6 md:p-9" data-testid={`section-phase-${title.toLowerCase().replaceAll(/[^a-z0-9]+/g,'-')}`}>
       <div className="absolute right-0 top-0 h-40 w-40 -translate-y-1/3 translate-x-1/3 rounded-full border border-[#e9ded4]" /><div className="absolute right-8 top-8 h-20 w-20 rounded-full border border-[#e9ded4]" />
-      <div className="relative max-w-xl"><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#f6eee7] text-[#a3543c]"><Command size={19} /></div><p className="mt-5 text-[10px] font-bold uppercase tracking-[.16em] text-[#bd2725]">Module Not Yet Enabled</p><h2 className="mt-2 font-display text-2xl font-semibold text-stone-900">{title} is not yet available</h2><p className="mt-2 text-sm leading-6 text-stone-500">No records or actions are presented here. This module will become operational once its approved PeopleOS service and workflow are configured.</p><div className="mt-5 inline-flex items-center gap-2 rounded-lg bg-stone-100 px-3 py-2 text-[11px] font-semibold text-stone-500" data-testid="status-module-not-configured"><Clock3 size={14} /> Not configured</div></div>
+      <div className="relative max-w-xl"><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#f6eee7] text-[#a3543c]"><Command size={19} /></div><p className="mt-5 text-[10px] font-bold uppercase tracking-[.16em] text-[#bd2725]">Phase not configured</p><h2 className="mt-2 font-display text-2xl font-semibold text-stone-900">{title} is not yet available</h2><p className="mt-2 text-sm leading-6 text-stone-500">No records or actions are presented here. This phase will become operational once its approved PeopleOS service and workflow are configured.</p><div className="mt-5 inline-flex items-center gap-2 rounded-lg bg-stone-100 px-3 py-2 text-[11px] font-semibold text-stone-500" data-testid="status-module-not-configured"><Clock3 size={14} /> Not configured</div></div>
     </section>
   </div>;
 }
@@ -1972,9 +2140,11 @@ function ClerkRoutes() {
     routerReplace={to => setLocation(stripBase(to), { replace: true })}
   >
     <QueryClientProvider client={queryClient}>
-      <ClerkCacheSync />
-      <RouterContents />
-      <Toaster />
+      <PermissionsProvider>
+        <ClerkCacheSync />
+        <RouterContents />
+        <Toaster />
+      </PermissionsProvider>
     </QueryClientProvider>
   </UnifiedAuthProvider>;
 }

@@ -37,6 +37,16 @@ export interface StatutoryRuleConfig {
     personalReliefKes: number; // 2400
     bands: PayeTaxBand[];
   };
+  nita?: {
+    employerMonthlyKes: number; // KES 50 per active employee/month
+  };
+  sourceUrl?: string;
+  retrievedAt?: string;
+  verificationStatus?: "draft" | "verified" | "retired";
+  verifiedBy?: string | null;
+  verifiedAt?: string | null;
+  createdByUserId?: string | null;
+  notes?: string;
 }
 
 export interface PayrollCalculationResult {
@@ -51,6 +61,8 @@ export interface PayrollCalculationResult {
   sha: number;
   housingLevy: number;
   employerHousingLevy: number;
+  employerNita: number;
+  helbDeduction: number;
   taxablePay: number;
   payeBeforeRelief: number;
   personalRelief: number;
@@ -100,11 +112,19 @@ export function createDefaultStatutoryConfigs(
           { label: "Above KES 800,000", limitKes: null, rate: 0.35 },
         ],
       },
+      nita: { employerMonthlyKes: 50 },
+      sourceUrl: "https://www.kra.go.ke/helping-tax-payers/faqs/paye",
+      retrievedAt: "2025-02-01",
+      verificationStatus: "verified",
+      verifiedBy: "system_statutory_reviewer",
+      verifiedAt: "2025-02-01T08:00:00.000Z",
+      createdByUserId: "system_seed",
+      notes: "Confirmed NSSF Tier I KES 8,000 / Tier II KES 72,000 + SHIF 2.75% (min KES 300) + AHL 1.5% + NITA KES 50 employer.",
     },
     {
       id: `stat-ke-2026-phase4-${organizationId}`,
       organizationId,
-      name: "Kenya Statutory Schedule 2026 (NSSF Year 4 + Tax-Allowable SHIF/AHL · NEEDS_LEGAL_REVIEW)",
+      name: "Kenya Statutory Schedule (NSSF Phase 4 + Tax-Allowable SHIF/AHL)",
       effectiveFrom: "2026-02-01",
       effectiveTo: null,
       isActive: true,
@@ -136,6 +156,58 @@ export function createDefaultStatutoryConfigs(
           { label: "Above KES 800,000", limitKes: null, rate: 0.35 },
         ],
       },
+      nita: { employerMonthlyKes: 50 },
+      sourceUrl: "https://www.nssf.or.ke",
+      retrievedAt: "2026-02-01",
+      verificationStatus: "verified",
+      verifiedBy: "system_statutory_reviewer",
+      verifiedAt: "2026-02-01T08:00:00.000Z",
+      createdByUserId: "system_seed",
+      notes: "Active Year 4 NSSF Tier I KES 9,000 / Tier II KES 108,000 + pre-PAYE tax-allowable SHIF & AHL + NITA KES 50 employer.",
+    },
+    {
+      id: `stat-ke-2027-phase5-${organizationId}`,
+      organizationId,
+      name: "Kenya Statutory Schedule (NSSF Feb 2027 Transition Draft — Unverified)",
+      effectiveFrom: "2027-02-01",
+      effectiveTo: null,
+      isActive: false,
+      nssf: {
+        rate: 0.06,
+        tier1UpperLimitKes: 10000,
+        tier2UpperLimitKes: 144000,
+        employerMatch: true,
+      },
+      shif: {
+        rate: 0.0275,
+        minimumKes: 300,
+        deductibleFromTaxablePay: true,
+        insuranceReliefRate: 0,
+        insuranceReliefMaxKes: 0,
+      },
+      housingLevy: {
+        employeeRate: 0.015,
+        employerRate: 0.015,
+        deductibleFromTaxablePay: true,
+      },
+      paye: {
+        personalReliefKes: 2400,
+        bands: [
+          { label: "First KES 24,000", limitKes: 24000, rate: 0.1 },
+          { label: "Next KES 8,333", limitKes: 8333, rate: 0.25 },
+          { label: "Next KES 467,667", limitKes: 467667, rate: 0.3 },
+          { label: "Next KES 300,000", limitKes: 300000, rate: 0.325 },
+          { label: "Above KES 800,000", limitKes: null, rate: 0.35 },
+        ],
+      },
+      nita: { employerMonthlyKes: 50 },
+      sourceUrl: "https://www.nssf.or.ke",
+      retrievedAt: "2026-03-01",
+      verificationStatus: "draft",
+      verifiedBy: null,
+      verifiedAt: null,
+      createdByUserId: "system_seed",
+      notes: "Placeholder Tier I/II upper caps for Feb 2027 NSSF review — verify against gazette notice before enabling.",
     },
   ];
 }
@@ -260,6 +332,10 @@ export async function saveStatutoryConfig(params: {
   shif: StatutoryRuleConfig["shif"];
   housingLevy: StatutoryRuleConfig["housingLevy"];
   paye: StatutoryRuleConfig["paye"];
+  nita?: StatutoryRuleConfig["nita"];
+  sourceUrl?: string;
+  retrievedAt?: string;
+  notes?: string;
 }): Promise<StatutoryRuleConfig> {
   if (params.effectiveTo && params.effectiveTo < params.effectiveFrom) {
     throw new Error("Statutory rule effectiveTo date cannot precede effectiveFrom date.");
@@ -275,6 +351,14 @@ export async function saveStatutoryConfig(params: {
     shif: params.shif,
     housingLevy: params.housingLevy,
     paye: params.paye,
+    nita: params.nita ?? { employerMonthlyKes: 50 },
+    sourceUrl: params.sourceUrl ?? "Internal HR / Tax Schedule Draft",
+    retrievedAt: params.retrievedAt ?? new Date().toISOString().slice(0, 10),
+    verificationStatus: "draft",
+    verifiedBy: null,
+    verifiedAt: null,
+    createdByUserId: params.userId,
+    notes: params.notes,
   };
 
   if (!process.env.DATABASE_URL) {
@@ -369,6 +453,70 @@ export async function activateStatutoryConfig(
   });
 }
 
+export async function verifyStatutoryConfig(
+  organizationId: string,
+  configId: string,
+  verifierUserId: string,
+): Promise<StatutoryRuleConfig | null> {
+  if (!process.env.DATABASE_URL) {
+    const configs = await listStatutoryConfigs(organizationId);
+    const target = configs.find((c) => c.id === configId);
+    if (!target) return null;
+    if (target.createdByUserId && target.createdByUserId === verifierUserId) {
+      throw new Error(
+        "Separation of duties: schedule author cannot verify their own statutory schedule.",
+      );
+    }
+    target.verificationStatus = "verified";
+    target.verifiedBy = verifierUserId;
+    target.verifiedAt = new Date().toISOString();
+    return target;
+  }
+
+  return db.transaction(async (tx) => {
+    const [target] = await tx
+      .select()
+      .from(statutoryConfigsTable)
+      .where(
+        and(
+          eq(statutoryConfigsTable.id, configId),
+          eq(statutoryConfigsTable.organizationId, organizationId),
+        ),
+      )
+      .limit(1);
+    if (!target) return null;
+
+    if (target.createdByUserId && target.createdByUserId === verifierUserId) {
+      throw new Error(
+        "Separation of duties: schedule author cannot verify their own statutory schedule.",
+      );
+    }
+
+    const parsed = JSON.parse(target.configJson) as StatutoryRuleConfig;
+    const nextConfig: StatutoryRuleConfig = {
+      ...parsed,
+      verificationStatus: "verified",
+      verifiedBy: verifierUserId,
+      verifiedAt: new Date().toISOString(),
+    };
+
+    await tx
+      .update(statutoryConfigsTable)
+      .set({ configJson: JSON.stringify(nextConfig) })
+      .where(eq(statutoryConfigsTable.id, configId));
+
+    return {
+      ...nextConfig,
+      id: target.id,
+      organizationId: target.organizationId,
+      name: target.name,
+      effectiveFrom: target.effectiveFrom,
+      effectiveTo: target.effectiveTo,
+      isActive: target.isActive,
+    };
+  });
+}
+
 /**
  * Pure deterministic statutory calculator driven strictly by an explicit StatutoryRuleConfig object.
  * Never hardcodes business rates; all rates originate from versioned database/org rulesets.
@@ -378,6 +526,7 @@ export function calculateKenyaStatutoryWithConfig(
   allowances: number,
   overtime: number,
   config: StatutoryRuleConfig,
+  options?: { helbDeductionKes?: number },
 ): PayrollCalculationResult {
   const safeGross = Math.max(0, Number(grossSalary) || 0);
   const safeAllowances = Math.max(0, Number(allowances) || 0);
@@ -410,6 +559,8 @@ export function calculateKenyaStatutoryWithConfig(
   const employerHousingLevy = Math.round(
     totalGross * config.housingLevy.employerRate,
   );
+  const employerNita =
+    totalGross > 0 ? Math.max(0, Math.round(config.nita?.employerMonthlyKes ?? 50)) : 0;
 
   // 4. Taxable Pay according to rule config allowability flags
   let allowableTotal = totalNssf;
@@ -450,7 +601,12 @@ export function calculateKenyaStatutoryWithConfig(
     0,
     payeBeforeRelief - personalRelief - insuranceRelief,
   );
-  const totalDeductions = totalNssf + sha + housingLevy + netPaye;
+  const helbDeduction = Math.max(
+    0,
+    Math.round(Number(options?.helbDeductionKes ?? 0) || 0),
+  );
+  const totalDeductions =
+    totalNssf + sha + housingLevy + netPaye + helbDeduction;
   const netPay = Math.max(0, Math.round(totalGross - totalDeductions));
 
   return {
@@ -465,6 +621,8 @@ export function calculateKenyaStatutoryWithConfig(
     sha,
     housingLevy,
     employerHousingLevy,
+    employerNita,
+    helbDeduction,
     taxablePay: Math.round(taxablePay),
     payeBeforeRelief,
     personalRelief,

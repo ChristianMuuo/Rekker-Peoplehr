@@ -1,9 +1,9 @@
 import crypto from "node:crypto";
-import { demoDate, demoDateTime } from "../lib/demoDateOffset";
 import { and, desc, eq } from "drizzle-orm";
 import { Router, type IRouter, type Request, type Response } from "express";
 import { db, expensesTable, type MembershipRecord } from "@workspace/db";
 import { recordAuditEvent } from "../lib/auditService";
+import { demoDate, demoDateTime } from "../lib/demoDateOffset";
 import { assertSafeDocumentUpload, sanitizeText } from "../lib/security";
 import {
   ensureMembership,
@@ -92,7 +92,7 @@ export const DEMO_EXPENSES: DemoExpense[] = [
     category: "Commercial Marketing",
     amountKes: 28500,
     incurredDate: demoDate(-10),
-    receiptReference: `INV-${new Date().getUTCFullYear()}-441`,
+    receiptReference: "INV-2026-441",
     notes: "Nairobi Westlands retail distributor launch kits.",
     status: "approved",
     approverUserId: "user_demo_admin_01",

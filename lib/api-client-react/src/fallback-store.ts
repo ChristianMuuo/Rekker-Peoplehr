@@ -159,6 +159,17 @@ const DEFAULT_LEAVE_POLICIES: Array<{
   { id: 'policy-unpaid', code: 'unpaid', name: 'Unpaid Leave', entitlementDays: 30, accrualMethod: 'annual', active: true },
 ];
 
+const FALLBACK_KENYA_HOLIDAYS: Array<{ date: string; name: string; sourceNote?: string }> = [
+  { date: '2026-01-01', name: "New Year's Day", sourceNote: 'Kenya Public Holidays Act Cap 110' },
+  { date: '2026-05-01', name: 'Labour Day', sourceNote: 'Kenya Public Holidays Act Cap 110' },
+  { date: '2026-06-01', name: 'Madaraka Day', sourceNote: 'Kenya Public Holidays Act Cap 110' },
+  { date: '2026-10-10', name: 'Mazingira Day', sourceNote: 'Kenya Public Holidays Act Cap 110' },
+  { date: '2026-10-20', name: 'Mashujaa Day', sourceNote: 'Kenya Public Holidays Act Cap 110' },
+  { date: '2026-12-12', name: 'Jamhuri Day', sourceNote: 'Kenya Public Holidays Act Cap 110' },
+  { date: '2026-12-25', name: 'Christmas Day', sourceNote: 'Kenya Public Holidays Act Cap 110' },
+  { date: '2026-12-26', name: 'Utamaduni / Boxing Day', sourceNote: 'Kenya Public Holidays Act Cap 110' },
+];
+
 const DEFAULT_EXPENSES: Array<{
   id: string;
   employeeId: string;
@@ -1716,6 +1727,37 @@ const FALLBACK_PAYROLL_RUNS: Array<any> = [
     };
   }
 
+  if (path === '/api/leave/holidays') {
+    if (method === 'POST') {
+      const date = String(parsedBody.date ?? '').trim();
+      const name = String(parsedBody.name ?? '').trim();
+      if (date && name) {
+        const idx = FALLBACK_KENYA_HOLIDAYS.findIndex((h) => h.date === date);
+        const rec = {
+          date,
+          name,
+          sourceNote: typeof parsedBody.sourceNote === 'string' ? parsedBody.sourceNote : undefined,
+        };
+        if (idx >= 0) FALLBACK_KENYA_HOLIDAYS[idx] = rec;
+        else FALLBACK_KENYA_HOLIDAYS.push(rec);
+        FALLBACK_KENYA_HOLIDAYS.sort((a, b) => a.date.localeCompare(b.date));
+      }
+      return { holidays: FALLBACK_KENYA_HOLIDAYS, total: FALLBACK_KENYA_HOLIDAYS.length };
+    }
+    return {
+      holidays: FALLBACK_KENYA_HOLIDAYS,
+      total: FALLBACK_KENYA_HOLIDAYS.length,
+      editableNote: 'Pre-seeded with statutory Kenya public holidays; HR admins should review variable gazetted holidays (e.g. Eid) annually.',
+    };
+  }
+
+  if (path.startsWith('/api/leave/holidays/') && method === 'DELETE') {
+    const date = path.replace('/api/leave/holidays/', '');
+    const idx = FALLBACK_KENYA_HOLIDAYS.findIndex((h) => h.date === date);
+    if (idx >= 0) FALLBACK_KENYA_HOLIDAYS.splice(idx, 1);
+    return { holidays: FALLBACK_KENYA_HOLIDAYS, total: FALLBACK_KENYA_HOLIDAYS.length };
+  }
+
   if (path === '/api/peopleos/work-calendars') {
     return {
       orgTimezone: 'Africa/Nairobi',
@@ -1725,15 +1767,7 @@ const FALLBACK_PAYROLL_RUNS: Array<any> = [
           name: 'Nairobi HQ Standard (Mon-Fri)',
           timezone: 'Africa/Nairobi',
           workdays: [1, 2, 3, 4, 5],
-          holidays: [
-            { date: '2026-01-01', name: "New Year's Day" },
-            { date: '2026-05-01', name: 'Labour Day' },
-            { date: '2026-06-01', name: 'Madaraka Day' },
-            { date: '2026-10-20', name: 'Mashujaa Day' },
-            { date: '2026-12-12', name: 'Jamhuri Day' },
-            { date: '2026-12-25', name: 'Christmas Day' },
-            { date: '2026-12-26', name: 'Utamaduni / Boxing Day' },
-          ],
+          holidays: FALLBACK_KENYA_HOLIDAYS,
           isDefault: true,
         },
       ],
@@ -1745,7 +1779,19 @@ const FALLBACK_PAYROLL_RUNS: Array<any> = [
   }
 
   if (path === '/api/leave/department-coverage') {
-    return { items: [] };
+    const items = DEFAULT_DEPTS.map((d) => {
+      const deptEmps = DEFAULT_EMPS.filter((e) => e.departmentId === d.id);
+      const onLeaveCount = deptEmps.filter((e) => e.status === 'on_leave').length;
+      const availableCount = Math.max(0, deptEmps.length - onLeaveCount);
+      return {
+        departmentId: d.id,
+        departmentName: d.name,
+        activeCount: deptEmps.length,
+        availableCount,
+        onLeaveCount,
+      };
+    });
+    return { items };
   }
 
   if (path === '/api/settings') {

@@ -14,9 +14,12 @@
   "dependencies": {
     "@clerk/express": "^2.1.83",
     "@clerk/shared": "^4.41.1",
+    "@google/genai": "^3.9.0",
     "@node-rs/argon2": "^2.2.2",
     "@workspace/api-zod": "workspace:*",
+    "@workspace/authz": "workspace:*",
     "@workspace/db": "workspace:*",
+    "@workspace/metrics": "workspace:*",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "drizzle-orm": "catalog:",

@@ -18,12 +18,14 @@ This audit establishes an objective baseline for Rekker PeopleOS as of Stage 0 (
 | 7 | **Confidential HR Case Segregation** | High | Whistleblower and grievance cases could be accessed by general department managers or colleagues. | **Protected**: Sealed notes and restricted viewing logic implemented in `artifacts/api-server/src/routes/hrCases.ts` with dedicated audit logging. |
 | 8 | **Driver Compliance & Road Safety** | High | Dispatching commercial fleet drivers with expired NTSA PSV licenses or medical certifications. | **Protected**: Automatic dispatch lockout in `driverComplianceService.ts` rejects shift assignments if compliance is expired. |
 | 9 | **Predictive ML Data Sufficiency** | Medium | Attrition and staffing forecasting models running against tiny datasets could produce spurious, biased recommendations. | **Protected**: Explicit `INSUFFICIENT_DATA` thresholding (< 100 historical records) blocks ungrounded ML outputs; statistical baselines used until data matures. |
-| 10 | **Kenya Statutory Tax Volatility** | Medium | Hardcoded tax percentages risk non-compliance when the Kenya Finance Act alters PAYE, NSSF, or SHA rates. | **Protected**: Date-versioned statutory parameter table architecture implemented in `payrollService.ts` citing official legislation. |
+| 10 | **Kenya Statutory Tax Volatility** | Medium | Hardcoded tax percentages risk non-compliance when the Kenya Finance Act alters PAYE, NSSF, or SHA rates. | **Protected**: Date-versioned statutory schedule engine (`kenyaPayrollEngine.ts`) with source citations, author-independent verification gate (`STATUTORY_SCHEDULE_UNVERIFIED`), NITA/HELB support, and RFC-4180 return CSV drafts. |
 
 ---
 
-## 3. Monorepo Health Scorecard
+## 3. Monorepo Health Scorecard & Hardening Additions (Specs 0–18 Pass)
 
-- **Strict Typecheck**: 100% Pass across all 9 packages (`@workspace/peopleos`, `@workspace/api-server`, `@workspace/db`, `@workspace/api-zod`, `@workspace/api-client-react`, etc.)
-- **Test Suite**: 73 tests passed, 10 suites, 0 failures, 0 skipped.
-- **Production Build**: Successfully generated optimized client bundle (React 19, Lucide, Recharts) and self-contained server executable.
+- **Shared Governance Packages**: Added `@workspace/authz` (granular `resource:action` RBAC + SoD matrix + scope definitions) and `@workspace/metrics` (9 governed metrics with small-group privacy suppression and provenance tracking).
+- **Tamper-Evident Audit Chain**: `auditService.ts` chains events via canonical SHA-256 `prevHash`/`hash` with live `GET /api/admin/audit/verify` integrity checks and `SENSITIVE_PII_ACCESS` read-logging.
+- **Workforce ERP & Compliance Extensions**: Added Rekker Brands labour cost allocation (`Saffron Milan`, `Bio Saff`, `Cornells`, `PetCare`), OSHA 2007 incident register, editable Kenya 2026 gazetted holidays calendar, non-persisting leave conflict preview, casual >=75-day tenure alerts, and pre-run payroll integrity diagnostics.
+- **Verification**: Full strict TypeScript check, Vite/esbuild bundle build, Playwright Chromium end-to-end UI verification, and automated `node:test` suites covering existing and Spec 1–12 behaviors.
+
