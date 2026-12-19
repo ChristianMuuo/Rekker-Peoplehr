@@ -981,7 +981,7 @@ export function PayrollPage() {
               KES {(liveCalc.totalNssf || 0).toLocaleString()}
             </p>
             <p className="mt-0.5 text-[10px] text-stone-400">
-              T1: {liveCalc.nssfTier1.toLocaleString()} · T2: {liveCalc.nssfTier2.toLocaleString()}
+              T1: {(liveCalc.nssfTier1 ?? 0).toLocaleString()} · T2: {(liveCalc.nssfTier2 ?? 0).toLocaleString()}
             </p>
           </div>
           <div className="rounded-xl border border-stone-200 p-3">
@@ -999,7 +999,7 @@ export function PayrollPage() {
               KES {(liveCalc.housingLevy || 0).toLocaleString()}
             </p>
             <p className="mt-0.5 text-[10px] text-stone-400">
-              Employer: KES {(liveCalc.employerHousingLevy ?? liveCalc.housingLevy).toLocaleString()}
+              Employer: KES {(liveCalc.employerHousingLevy ?? liveCalc.housingLevy ?? 0).toLocaleString()}
             </p>
           </div>
           <div className="rounded-xl border border-stone-200 p-3">
@@ -1082,18 +1082,18 @@ export function PayrollPage() {
                 <span>
                   Status:{' '}
                   <strong className={integrityQuery.data.passed ? 'text-emerald-800' : 'text-[#C71D1D]'}>
-                    {integrityQuery.data.passed ? 'ALL CHECKS PASSED' : `${integrityQuery.data.issueCount} ISSUE(S) FLAGGED`}
+                    {integrityQuery.data.passed ? 'ALL CHECKS PASSED' : `${integrityQuery.data.issueCount ?? 0} ISSUE(S) FLAGGED`}
                   </strong>
                 </span>
-                <span className="text-stone-500">{integrityQuery.data.itemsChecked} employees verified</span>
+                <span className="text-stone-500">{integrityQuery.data.itemsChecked ?? 0} employees verified</span>
               </div>
-              {integrityQuery.data.issues.length === 0 ? (
+              {(integrityQuery.data.issues ?? []).length === 0 ? (
                 <p className="text-stone-600">
                   Zero duplicate KRA PIN/National ID blind indices, zero terminated staff, zero negative net pay anomalies.
                 </p>
               ) : (
                 <div className="space-y-1.5">
-                  {integrityQuery.data.issues.map((issue, idx) => (
+                  {(integrityQuery.data.issues ?? []).map((issue, idx) => (
                     <div key={`${issue.code}-${idx}`} className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-900">
                       <strong>{issue.code}:</strong> {issue.message}
                     </div>

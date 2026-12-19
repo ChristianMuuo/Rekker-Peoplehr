@@ -87,10 +87,11 @@ export async function runPythonMlTask<T = Record<string, unknown>>(
 
     let stdout = "";
     let stderr = "";
+    const timeoutMs = Math.max(15_000, Number(process.env.ML_SUBPROCESS_TIMEOUT_MS || 90_000) || 90_000);
     const timer = setTimeout(() => {
       child.kill();
-      reject(new Error(`ML task '${task}' timed out after 45s`));
-    }, 45_000);
+      reject(new Error(`ML task '${task}' timed out after ${Math.round(timeoutMs / 1000)}s`));
+    }, timeoutMs);
 
     child.stdout.on("data", (chunk) => {
       stdout += chunk.toString();

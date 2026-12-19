@@ -209,12 +209,12 @@ export function ReportsPage() {
         minimumGroupSize: m.minimumGroupSize,
         authorizedForCaller: m.authorizedForCaller,
       })),
-      selectedMetric: computeQuery.data
+      selectedMetric: computeQuery.data?.definition && computeQuery.data?.provenance
         ? {
             id: computeQuery.data.definition.id,
             name: computeQuery.data.definition.name,
             unit: computeQuery.data.definition.unit,
-            value: computeQuery.data.value,
+            value: computeQuery.data.value ?? null,
             suppressedSmallGroup: computeQuery.data.suppressedSmallGroup,
             suppressionReason: computeQuery.data.suppressionReason,
             asOf: computeQuery.data.provenance.asOf,
@@ -608,7 +608,7 @@ export function ReportsPage() {
               <p className="text-[#9b1c1c]">
                 {computeQuery.error instanceof Error ? computeQuery.error.message : 'Unable to compute selected metric.'}
               </p>
-            ) : computeQuery.data ? (
+            ) : computeQuery.data?.definition && computeQuery.data?.provenance ? (
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -616,14 +616,14 @@ export function ReportsPage() {
                     <p className="mt-0.5 text-[11px] text-stone-500">{computeQuery.data.definition.formulaNote}</p>
                   </div>
                   <span className="rounded bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-stone-700 ring-1 ring-stone-200">
-                    {computeQuery.data.definition.unit.toUpperCase()}
+                    {(computeQuery.data.definition.unit ?? 'count').toUpperCase()}
                   </span>
                 </div>
 
                 <div className="rounded-xl border border-stone-200 bg-white p-3.5 tabular-nums">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-stone-400">Computed Value</p>
                   <p className="mt-1 font-display text-3xl font-bold text-stone-900" data-testid="text-metric-computed-value">
-                    {computeQuery.data.value === null
+                    {computeQuery.data.value === null || computeQuery.data.value === undefined
                       ? 'SUPPRESSED (< min group)'
                       : computeQuery.data.definition.unit === 'kes'
                         ? `KES ${computeQuery.data.value.toLocaleString()}`
@@ -655,10 +655,10 @@ export function ReportsPage() {
                 )}
 
                 <div className="border-t border-stone-200 pt-2.5 font-mono text-[10px] text-stone-600 space-y-1 tabular-nums">
-                  <p>provenance.metricIds: {computeQuery.data.provenance.metricIds.join(', ')}</p>
+                  <p>provenance.metricIds: {(computeQuery.data.provenance.metricIds ?? []).join(', ')}</p>
                   <p>provenance.rowCount: {computeQuery.data.provenance.rowCount} · minGroup: {computeQuery.data.provenance.minimumGroupSizeEnforced}</p>
                   <p>provenance.sourceMode: {computeQuery.data.provenance.sourceMode}</p>
-                  <p>provenance.asOf: {computeQuery.data.provenance.asOf.slice(0, 19).replace('T', ' ')} UTC</p>
+                  <p>provenance.asOf: {(computeQuery.data.provenance.asOf ?? '').slice(0, 19).replace('T', ' ')} UTC</p>
                 </div>
               </div>
             ) : null}

@@ -324,9 +324,164 @@ const FALLBACK_SHIFT_ROSTER: Array<any> = [
   { employeeId: '10000000-0000-4000-8000-000000000005', employeeName: 'Brenda Mutheu', unitType: 'sales', workZone: 'Nairobi & Mt. Kenya Trade', shiftName: 'Field Commercial', roleSkill: 'Key Trade Account Manager', certificationValidUntil: '2027-03-01', costCentreCode: 'CC-SLS-01', availableToday: true },
 ];
 
+interface FallbackLeaveLedgerEntry {
+  id: string;
+  employeeId: string;
+  leaveTypeCode: string;
+  leaveYear: number;
+  entryType: string;
+  daysHundredths: number;
+  reason: string;
+  createdAt: string;
+}
+
+const FALLBACK_LEAVE_LEDGER: FallbackLeaveLedgerEntry[] = [
+  {
+    id: 'led-001',
+    employeeId: '10000000-0000-4000-8000-000000000004',
+    leaveTypeCode: 'annual',
+    leaveYear: new Date().getUTCFullYear(),
+    entryType: 'opening_balance',
+    daysHundredths: 2100,
+    reason: 'Annual statutory entitlement opening grant (Employment Act s.28)',
+    createdAt: fbDateTime(-90, '08:00:00'),
+  },
+  {
+    id: 'led-002',
+    employeeId: '10000000-0000-4000-8000-000000000004',
+    leaveTypeCode: 'annual',
+    leaveYear: new Date().getUTCFullYear(),
+    entryType: 'deduction',
+    daysHundredths: -1000,
+    reason: 'Approved annual leave request leave-001',
+    createdAt: fbDateTime(-59, '10:00:00'),
+  },
+  {
+    id: 'led-003',
+    employeeId: '10000000-0000-4000-8000-000000000002',
+    leaveTypeCode: 'annual',
+    leaveYear: new Date().getUTCFullYear(),
+    entryType: 'opening_balance',
+    daysHundredths: 2100,
+    reason: 'Annual statutory entitlement opening grant (Employment Act s.28)',
+    createdAt: fbDateTime(-90, '08:00:00'),
+  },
+];
+
+interface FallbackDelegationRecord {
+  id: string;
+  fromUserId: string;
+  fromDisplayName: string;
+  toUserId: string;
+  toDisplayName: string;
+  scope: string;
+  reason: string;
+  startsAt: string;
+  endsAt: string;
+  status: 'active' | 'revoked';
+}
+
+const FALLBACK_DELEGATIONS: FallbackDelegationRecord[] = [];
+
+interface FallbackBrandRecord {
+  id: string;
+  organizationId: string;
+  code: string;
+  name: string;
+  category: string;
+  allocationSharePct: number;
+  primarySite: string;
+  costCentre: string;
+  isActive: boolean;
+  notes: string;
+  updatedAt: string;
+}
+
+const FALLBACK_BRANDS: FallbackBrandRecord[] = [
+  { id: 'brand-saffron-milan', organizationId: 'rekker-demo', code: 'SM', name: 'Saffron Milan', category: 'Personal Care & Beauty', allocationSharePct: 35, primarySite: 'Nairobi Production Facility', costCentre: 'CC-BRD-SM', isActive: true, notes: 'Flagship cosmetics & skin care formulation line', updatedAt: fbDateTime(-10) },
+  { id: 'brand-bio-saff', organizationId: 'rekker-demo', code: 'BS', name: 'Bio Saff', category: 'Botanical Home & Body Care', allocationSharePct: 25, primarySite: 'Nairobi Production Facility', costCentre: 'CC-BRD-BS', isActive: true, notes: 'Natural soap, lotion and extract formulations', updatedAt: fbDateTime(-10) },
+  { id: 'brand-cornells', organizationId: 'rekker-demo', code: 'CRN', name: 'Cornells', category: 'Mass Beauty & Fragrances', allocationSharePct: 25, primarySite: 'Nairobi Central Logistics Hub', costCentre: 'CC-BRD-CRN', isActive: true, notes: 'Regional East Africa distribution & trade channel portfolio', updatedAt: fbDateTime(-10) },
+  { id: 'brand-petcare', organizationId: 'rekker-demo', code: 'PET', name: 'PetCare', category: 'Veterinary & Pet Hygiene', allocationSharePct: 15, primarySite: 'Nairobi Production Facility', costCentre: 'CC-BRD-PET', isActive: true, notes: 'Companion-care shampoos & sanitizers', updatedAt: fbDateTime(-10) },
+];
+
+interface FallbackOshIncident {
+  id: string;
+  organizationId: string;
+  incidentNumber: string;
+  site: string;
+  departmentName: string;
+  category: 'near_miss' | 'first_aid' | 'medical_treatment' | 'lost_time' | 'hazard';
+  severity: 'low' | 'medium' | 'high' | 'critical';
+  title: string;
+  description: string;
+  immediateAction: string;
+  reportedByUserId: string;
+  reportedByEmployeeId: string | null;
+  reportedByName: string;
+  status: 'reported' | 'investigating' | 'closed';
+  correctiveOwner: string | null;
+  reportedAt: string;
+  closedAt: string | null;
+}
+
+const FALLBACK_OSH_INCIDENTS: FallbackOshIncident[] = [
+  {
+    id: 'osh-001',
+    organizationId: 'rekker-demo',
+    incidentNumber: 'OSH-2026-001',
+    site: 'Nairobi Production Facility',
+    departmentName: 'Formulation & Filling',
+    category: 'near_miss',
+    severity: 'medium',
+    title: 'Glycerin drum transfer valve drip near Filling Line B',
+    description: 'Minor seal weep observed during drum changeover; caught in secondary drip tray.',
+    immediateAction: 'Isolated manifold, wiped floor dry, replaced gasket.',
+    reportedByUserId: 'user_demo_admin_01',
+    reportedByEmployeeId: '10000000-0000-4000-8000-000000000002',
+    reportedByName: 'Mwangi Kariuki',
+    status: 'investigating',
+    correctiveOwner: 'Achieng Odhiambo',
+    reportedAt: fbDateTime(-4, '10:15:00'),
+    closedAt: null,
+  },
+  {
+    id: 'osh-002',
+    organizationId: 'rekker-demo',
+    incidentNumber: 'OSH-2026-002',
+    site: 'Nairobi Central Logistics Hub',
+    departmentName: 'Logistics & Distribution',
+    category: 'hazard',
+    severity: 'low',
+    title: 'Loading bay dock bump pad wear at Bay 3',
+    description: 'Rubber buffer shows compression wear during peak morning truck dispatch.',
+    immediateAction: 'Flagged Bay 3 for scheduled maintenance inspection.',
+    reportedByUserId: 'user_demo_admin_01',
+    reportedByEmployeeId: '10000000-0000-4000-8000-000000000003',
+    reportedByName: 'Juma Omondi',
+    status: 'closed',
+    correctiveOwner: 'Juma Omondi',
+    reportedAt: fbDateTime(-15, '07:45:00'),
+    closedAt: fbDateTime(-12, '16:00:00'),
+  },
+];
+
+const FALLBACK_GOVERNED_METRICS = [
+  { id: 'workforce_headcount_total', name: 'Total Active Organization Headcount', category: 'Workforce', unit: 'count', minimumGroupSize: 3, requiredPermission: 'metrics.read', formulaNote: 'Count of non-terminated employees across Rekker departments.' },
+  { id: 'workforce_active_count', name: 'Currently Active On-Duty Staff', category: 'Workforce', unit: 'count', minimumGroupSize: 3, requiredPermission: 'metrics.read', formulaNote: 'Employees with status = active (excluding on_leave & former).' },
+  { id: 'leave_pending_approvals', name: 'Pending Leave Decisions', category: 'Leave & Time Off', unit: 'count', minimumGroupSize: 1, requiredPermission: 'metrics.read', formulaNote: 'Leave applications awaiting supervisor or HR decision.' },
+  { id: 'payroll_gross_monthly_kes', name: 'Monthly Gross Payroll Exposure', category: 'Payroll', unit: 'kes', minimumGroupSize: 3, requiredPermission: 'payroll.read', formulaNote: 'Sum of monthly basic pay and taxable allowances across active payroll run.' },
+  { id: 'payroll_employer_statutory_kes', name: 'Employer Statutory Contributions (NSSF + AHL + NITA)', category: 'Payroll', unit: 'kes', minimumGroupSize: 3, requiredPermission: 'payroll.read', formulaNote: 'Matched Employer NSSF, Employer Affordable Housing Levy (1.5%), and KES 50 NITA levy.' },
+  { id: 'workforce_casual_conversion_alerts', name: 'Casuals Approaching 90-Day Conversion', category: 'Compliance', unit: 'count', minimumGroupSize: 1, requiredPermission: 'metrics.read', formulaNote: 'Casual staff >= 75 continuous days monitored against Kenya Employment Act s.37.' },
+  { id: 'operations_shift_coverage_pct', name: 'Workforce Shift Availability Ratio', category: 'Operations', unit: 'percent', minimumGroupSize: 3, requiredPermission: 'metrics.read', formulaNote: 'Share of active non-leave headcount available for scheduled duties.' },
+  { id: 'safety_osh_open_incidents', name: 'Open OSHA 2007 Workplace Safety Cases', category: 'Safety', unit: 'count', minimumGroupSize: 3, requiredPermission: 'osh.read', formulaNote: 'Non-closed near-miss, hazard, or treatment incidents in the DOSHS register.' },
+  { id: 'brands_labour_cost_allocation_kes', name: 'Rekker Brand-Allocated Total Labour Cost', category: 'Finance', unit: 'kes', minimumGroupSize: 3, requiredPermission: 'brands.read', formulaNote: 'Total gross + employer statutory costs reconciled across Saffron Milan, Bio Saff, Cornells & PetCare.' },
+] as const;
+
 export function handleFallbackApi(url: string, method: string = 'GET', body?: any): any {
+  const queryIndex = url.indexOf('?');
+  const searchParams = new URLSearchParams(queryIndex >= 0 ? url.slice(queryIndex + 1) : '');
   const path = (() => {
-    const raw = url.split('?')[0] ?? url;
+    const raw = queryIndex >= 0 ? url.slice(0, queryIndex) : url;
     if (raw.startsWith('http://') || raw.startsWith('https://')) {
       try {
         return new URL(raw).pathname;
@@ -818,7 +973,7 @@ export function handleFallbackApi(url: string, method: string = 'GET', body?: an
     };
   }
 
-  if (path.startsWith('/api/employees/')) {
+  if (path.startsWith('/api/employees/') && path !== '/api/employees/casual-alerts') {
     const empId = path.replace('/api/employees/', '');
     const emp = DEFAULT_EMPS.find(e => e.id === empId);
     if (!emp) return DEFAULT_EMPS[0];
@@ -1835,6 +1990,786 @@ const FALLBACK_PAYROLL_RUNS: Array<any> = [
       disclaimer: 'Browser-only static fallback mode active; connect the Express + Python ML service for live trained model execution.',
       models: {},
     };
+  }
+
+  if (path === '/api/leave/calendar' || path === '/api/leave-calendar') {
+    const monthParam = searchParams.get('month');
+    const month = monthParam && /^\d{4}-\d{2}$/.test(monthParam) ? monthParam : fbYearMonth(0);
+    const [yrStr, moStr] = month.split('-');
+    const yr = Number(yrStr);
+    const mo = Number(moStr);
+    const lastDay = new Date(Date.UTC(yr, mo, 0)).getUTCDate();
+    const start = `${month}-01`;
+    const end = `${month}-${String(lastDay).padStart(2, '0')}`;
+    const deptFilter = searchParams.get('departmentId') || '';
+    const statusFilter = searchParams.get('status') || '';
+    const viewMode = searchParams.get('viewMode') === 'team' ? 'team' : 'org';
+
+    const entries = DEFAULT_LEAVES
+      .filter((l) => l.status !== 'cancelled' && l.startDate <= end && l.endDate >= start)
+      .filter((l) => !statusFilter || l.status === statusFilter)
+      .map((l) => {
+        const emp = DEFAULT_EMPS.find((e) => e.id === l.employeeId);
+        const pol = DEFAULT_LEAVE_POLICIES.find((p) => p.code === l.leaveType);
+        return {
+          id: l.id,
+          employeeId: l.employeeId,
+          employeeNumber: emp?.employeeNumber ?? 'REK-0000',
+          employeeName: l.employeeName,
+          departmentId: emp?.departmentId ?? '',
+          departmentName: emp?.departmentName ?? 'Operations',
+          jobTitle: emp?.jobTitle ?? 'Staff',
+          location: emp?.location ?? 'Nairobi',
+          leaveType: l.leaveType,
+          leaveTypeName: pol?.name ?? l.leaveType,
+          startDate: l.startDate,
+          endDate: l.endDate,
+          halfDay: 'none' as const,
+          days: l.days,
+          status: l.status,
+          reason: l.reason,
+          submittedAt: l.submittedAt,
+        };
+      })
+      .filter((e) => !deptFilter || e.departmentId === deptFilter);
+
+    const holidays = FALLBACK_KENYA_HOLIDAYS.filter((h) => h.date >= start && h.date <= end);
+    const distinctEmployees = new Set(entries.map((e) => e.employeeId)).size;
+
+    return {
+      period: { month, start, end },
+      workCalendar: {
+        id: 'cal-default',
+        name: 'Nairobi HQ Standard (Mon-Fri)',
+        timezone: 'Africa/Nairobi',
+        weekendDays: [0, 6],
+      },
+      holidays,
+      entries,
+      summary: {
+        totalEntries: entries.length,
+        approvedCount: entries.filter((e) => e.status === 'approved').length,
+        pendingCount: entries.filter((e) => e.status === 'pending').length,
+        holidaysCount: holidays.length,
+        totalEmployeesOnLeave: distinctEmployees,
+      },
+      viewMode,
+    };
+  }
+
+  if (path === '/api/leave/ledger') {
+    const empFilter = searchParams.get('employeeId') || '';
+    const yrParam = searchParams.get('leaveYear');
+    const yrFilter = yrParam && /^\d{4}$/.test(yrParam) ? Number(yrParam) : null;
+    const limit = Math.max(1, Math.min(500, Number(searchParams.get('limit') || 100)));
+    const filtered = FALLBACK_LEAVE_LEDGER
+      .filter((entry) => (!empFilter || entry.employeeId === empFilter) && (!yrFilter || entry.leaveYear === yrFilter))
+      .slice(0, limit);
+    return { items: filtered, total: filtered.length };
+  }
+
+  if (path === '/api/leave/ledger/adjust' && method === 'POST') {
+    const entry: FallbackLeaveLedgerEntry = {
+      id: `led-${Date.now()}`,
+      employeeId: String(parsedBody.employeeId ?? DEFAULT_EMPS[0]!.id),
+      leaveTypeCode: String(parsedBody.leaveTypeCode ?? 'annual'),
+      leaveYear: Number(parsedBody.leaveYear ?? new Date().getUTCFullYear()),
+      entryType: String(parsedBody.entryType ?? 'adjustment'),
+      daysHundredths: Math.round(Number(parsedBody.deltaDays ?? 0) * 100),
+      reason: String(parsedBody.reason ?? 'HR ledger adjustment'),
+      createdAt: new Date().toISOString(),
+    };
+    FALLBACK_LEAVE_LEDGER.unshift(entry);
+    return entry;
+  }
+
+  if (path === '/api/leave/statutory-reference') {
+    const floors: Record<string, number> = { annual: 21, maternity: 90, paternity: 14, sick: 14 };
+    return {
+      jurisdiction: 'Kenya',
+      primaryStatute: 'Employment Act 2007 (Cap 226)',
+      sourceUrl: 'https://new.kenyalaw.org/akn/ke/act/2007/11/eng%402024-04-26',
+      requiresLegalReviewOnAmendments: true,
+      statutoryMinimums: [
+        { code: 'annual', section: 's.28(1)(a)', minimumDays: 21, unit: 'working_days', note: 'Not less than 21 working days of leave with full pay after every 12 consecutive months of service.' },
+        { code: 'maternity', section: 's.29(1)', minimumDays: 90, unit: 'calendar_days', note: '3 months maternity leave with full pay.' },
+        { code: 'paternity', section: 's.29(8)', minimumDays: 14, unit: 'calendar_days', note: '2 weeks paternity leave with full pay.' },
+        { code: 'sick', section: 's.30(1)', minimumDays: 14, unit: 'calendar_days', note: 'After 2 consecutive months of service: minimum 7 days full pay plus 7 days half pay per 12-month period.', requiresLegalReview: true },
+      ],
+      configuredPolicyChecks: DEFAULT_LEAVE_POLICIES.map((p) => {
+        const floor = floors[p.code];
+        const compliant = floor === undefined || p.entitlementDays >= floor;
+        return {
+          policyId: p.id,
+          code: p.code,
+          name: p.name,
+          entitlementDays: p.entitlementDays,
+          compliant,
+          warningCode: compliant ? null : 'BELOW_KENYA_STATUTORY_MINIMUM',
+          message: compliant ? null : `${p.name} (${p.entitlementDays}d) is below Kenyan statutory floor (${floor}d).`,
+        };
+      }),
+    };
+  }
+
+  if (path === '/api/leave/requests/preview' && method === 'POST') {
+    const employeeId = String(parsedBody.employeeId ?? '');
+    const leaveType = String(parsedBody.leaveType ?? 'annual');
+    const startDate = String(parsedBody.startDate ?? fbDate(1));
+    const endDate = String(parsedBody.endDate ?? startDate);
+    const halfDay = String(parsedBody.halfDay ?? 'none');
+    const holidayDates = new Map(FALLBACK_KENYA_HOLIDAYS.map((h) => [h.date, h.name]));
+
+    let calendarDays = 0;
+    let workingDaysRaw = 0;
+    const excludedHolidays: Array<{ date: string; name: string }> = [];
+    const cur = new Date(`${startDate}T00:00:00Z`);
+    const fin = new Date(`${endDate}T00:00:00Z`);
+    while (cur <= fin && calendarDays <= 366) {
+      calendarDays += 1;
+      const iso = cur.toISOString().slice(0, 10);
+      const day = cur.getUTCDay();
+      if (day !== 0 && day !== 6) {
+        const hName = holidayDates.get(iso);
+        if (hName) {
+          excludedHolidays.push({ date: iso, name: hName });
+        } else {
+          workingDaysRaw += 1;
+        }
+      }
+      cur.setUTCDate(cur.getUTCDate() + 1);
+    }
+    const effectiveWorkingDays =
+      halfDay !== 'none' && calendarDays === 1 && workingDaysRaw >= 1 ? 0.5 : workingDaysRaw;
+
+    const overlappingRequests = DEFAULT_LEAVES
+      .filter((r) => r.employeeId === employeeId && (r.status === 'pending' || r.status === 'approved') && r.startDate <= endDate && r.endDate >= startDate)
+      .map((r) => ({ id: r.id, startDate: r.startDate, endDate: r.endDate, status: r.status }));
+
+    const targetEmp = DEFAULT_EMPS.find((e) => e.id === employeeId) ?? null;
+    const sameDeptIds = new Set(
+      targetEmp ? DEFAULT_EMPS.filter((e) => e.departmentId === targetEmp.departmentId && e.id !== targetEmp.id).map((e) => e.id) : [],
+    );
+    const departmentConflicts = DEFAULT_LEAVES
+      .filter((r) => sameDeptIds.has(r.employeeId) && (r.status === 'pending' || r.status === 'approved') && r.startDate <= endDate && r.endDate >= startDate)
+      .map((r) => ({
+        employeeId: r.employeeId,
+        employeeName: r.employeeName,
+        leaveType: r.leaveType,
+        startDate: r.startDate,
+        endDate: r.endDate,
+        status: r.status,
+      }));
+    const deptHeadcount = sameDeptIds.size + (targetEmp ? 1 : 0);
+    const projectedCoveragePct = deptHeadcount > 0
+      ? Math.max(0, Math.round(((deptHeadcount - (departmentConflicts.length + (effectiveWorkingDays > 0 ? 1 : 0))) / deptHeadcount) * 100))
+      : 100;
+
+    const pol = DEFAULT_LEAVE_POLICIES.find((p) => p.code === leaveType) ?? null;
+    const accrued = pol ? (pol.accrualMethod === 'monthly' ? Math.floor((pol.entitlementDays * (new Date().getUTCMonth() + 1)) / 12) : pol.entitlementDays) : 0;
+    const usedOrPending = DEFAULT_LEAVES
+      .filter((r) => r.employeeId === employeeId && r.leaveType === leaveType && (r.status === 'pending' || r.status === 'approved'))
+      .reduce((s, r) => s + r.days, 0);
+    const remainingBefore = accrued - usedOrPending;
+    const remainingAfter = remainingBefore - effectiveWorkingDays;
+    const ok = Boolean(pol) && (leaveType === 'unpaid' || remainingBefore >= effectiveWorkingDays) && overlappingRequests.length === 0;
+
+    return {
+      employeeId,
+      leaveType,
+      startDate,
+      endDate,
+      halfDay,
+      calendarDays,
+      effectiveWorkingDays,
+      workingDays: effectiveWorkingDays,
+      excludedHolidays,
+      excludedHolidayCount: excludedHolidays.length,
+      hasOverlap: overlappingRequests.length > 0,
+      overlapsSelf: overlappingRequests.length > 0,
+      overlappingRequests,
+      departmentConflicts,
+      projectedCoveragePct,
+      minimumCoverWarning: projectedCoveragePct < 70 || departmentConflicts.length > 0
+        ? `Team coverage drops to ${projectedCoveragePct}% with ${departmentConflicts.length} overlapping department request(s).`
+        : null,
+      balanceSummary: {
+        policyConfigured: Boolean(pol),
+        entitlementDays: pol?.entitlementDays ?? 0,
+        accruedDays: accrued,
+        usedAndPendingDays: usedOrPending,
+        remainingBeforeRequest: remainingBefore,
+        remainingAfterRequest: remainingAfter,
+      },
+      recommendation: {
+        outcome: overlappingRequests.length > 0 ? 'overlap_detected' : !pol ? 'policy_violation' : ok ? 'recommend' : 'insufficient_balance',
+        recommended: ok,
+        advisoryOnly: true,
+        explanation: overlappingRequests.length > 0
+          ? 'Requested dates overlap an existing active/pending leave request.'
+          : ok
+            ? `Recommended: ${remainingBefore} day(s) available for ${effectiveWorkingDays} working day(s).`
+            : `Insufficient balance (${Math.max(0, remainingBefore)} day(s) available vs ${effectiveWorkingDays} requested).`,
+        warnings: excludedHolidays.length > 0 ? [`Excluded ${excludedHolidays.length} gazetted Kenyan public holiday(s).`] : [],
+        policyReferences: [],
+        factors: [
+          { check: 'Working Days', status: 'pass', detail: `${effectiveWorkingDays} working day(s)` },
+          { check: 'Leave Balance', status: ok ? 'pass' : 'fail', detail: `${Math.max(0, remainingBefore)} day(s) available` },
+        ],
+      },
+    };
+  }
+
+  if (path === '/api/auth/permissions') {
+    const permissions = [
+      'employees.read',
+      'employees.read.sensitive',
+      'employees.write',
+      'leave.read',
+      'leave.approve',
+      'payroll.read',
+      'payroll.prepare',
+      'payroll.verify_statutory',
+      'metrics.read',
+      'brands.read',
+      'brands.write',
+      'osh.read',
+      'osh.write',
+      'audit.read',
+      'audit.verify',
+      'settings.write',
+    ];
+    const me = DEFAULT_EMPS.find((e) => e.id === '10000000-0000-4000-8000-000000000007') ?? DEFAULT_EMPS[0]!;
+    return {
+      userId: 'user_demo_admin_01',
+      role: 'hr_admin',
+      defaultScope: 'organization',
+      permissions,
+      sodConflicts: [],
+      linkedEmployee: {
+        id: me.id,
+        employeeNumber: me.employeeNumber,
+        fullName: `${me.firstName} ${me.lastName}`,
+        departmentName: me.departmentName,
+        jobTitle: me.jobTitle,
+      },
+      mfaVerified: false,
+      authProvider: 'demo_sandbox',
+      delegationsGranted: FALLBACK_DELEGATIONS.filter((d) => d.fromUserId === 'user_demo_admin_01'),
+      delegationsReceived: FALLBACK_DELEGATIONS.filter((d) => d.toUserId === 'user_demo_admin_01'),
+    };
+  }
+
+  if (path === '/api/me/delegations') {
+    if (method === 'POST') {
+      const rec: FallbackDelegationRecord = {
+        id: `del-${Date.now()}`,
+        fromUserId: 'user_demo_admin_01',
+        fromDisplayName: 'David Kibet',
+        toUserId: String(parsedBody.toUserId ?? 'user_demo_manager_01'),
+        toDisplayName: String(parsedBody.toDisplayName ?? 'Achieng Odhiambo'),
+        scope: String(parsedBody.scope ?? 'leave.approve'),
+        reason: String(parsedBody.reason ?? 'Scheduled acting cover'),
+        startsAt: String(parsedBody.startsAt ?? fbDate(0)),
+        endsAt: String(parsedBody.endsAt ?? fbDate(7)),
+        status: 'active',
+      };
+      FALLBACK_DELEGATIONS.unshift(rec);
+      return rec;
+    }
+    return {
+      granted: FALLBACK_DELEGATIONS.filter((d) => d.fromUserId === 'user_demo_admin_01'),
+      received: FALLBACK_DELEGATIONS.filter((d) => d.toUserId === 'user_demo_admin_01'),
+      all: FALLBACK_DELEGATIONS,
+    };
+  }
+
+  if (path.startsWith('/api/me/delegations/') && path.endsWith('/revoke') && method === 'POST') {
+    const delId = path.split('/')[4];
+    const target = FALLBACK_DELEGATIONS.find((d) => d.id === delId);
+    if (target) target.status = 'revoked';
+    return target ?? { ok: true, revoked: true };
+  }
+
+  if (path === '/api/admin/access-report') {
+    return {
+      organizationId: 'rekker-demo',
+      generatedAt: new Date().toISOString(),
+      roles: [
+        { role: 'hr_admin', defaultScope: 'organization', permissionCount: 16, canReadSensitivePii: true, canApprovePayroll: false, canVerifyStatutory: true, permissions: [], sodSelfConflicts: [] },
+        { role: 'finance_controller', defaultScope: 'organization', permissionCount: 12, canReadSensitivePii: false, canApprovePayroll: true, canVerifyStatutory: true, permissions: [], sodSelfConflicts: [] },
+        { role: 'department_manager', defaultScope: 'department', permissionCount: 7, canReadSensitivePii: false, canApprovePayroll: false, canVerifyStatutory: false, permissions: [], sodSelfConflicts: [] },
+        { role: 'employee', defaultScope: 'self', permissionCount: 4, canReadSensitivePii: false, canApprovePayroll: false, canVerifyStatutory: false, permissions: [], sodSelfConflicts: [] },
+        { role: 'auditor', defaultScope: 'organization', permissionCount: 5, canReadSensitivePii: false, canApprovePayroll: false, canVerifyStatutory: false, permissions: [], sodSelfConflicts: [] },
+      ],
+      sodConflictRules: [
+        {
+          id: 'sod-payroll-maker-checker',
+          title: 'Payroll Preparation vs Final Disbursement Approval',
+          rationale: 'Prevents a single operator from calculating payroll adjustments and unilaterally releasing M-Pesa B2C funds.',
+          conflictingPermissions: ['payroll.prepare', 'payroll.approve'],
+        },
+        {
+          id: 'sod-audit-vs-mutation',
+          title: 'Independent Audit Oversight vs Operational Record Mutation',
+          rationale: 'Ensures audit verification accounts cannot modify employee salaries, leave ledgers, or audit logs.',
+          conflictingPermissions: ['audit.verify', 'employees.write'],
+        },
+      ],
+      activeDelegations: FALLBACK_DELEGATIONS.filter((d) => d.status === 'active'),
+      recentSensitiveAccessCount: 0,
+      recentSensitiveAccess: [],
+    };
+  }
+
+  if (path === '/api/admin/audit/verify') {
+    return {
+      valid: true,
+      totalChecked: DEFAULT_AUDITS.length,
+      brokenEntryId: null,
+      genesisHash: '0'.repeat(64),
+      headHash: 'static-preview-verified-chain',
+      recentChain: DEFAULT_AUDITS.slice(0, 10).map((a, idx) => ({
+        id: a.id,
+        seq: idx + 1,
+        action: a.action,
+        occurredAt: a.occurredAt,
+        prevHash: idx === 0 ? '0'.repeat(64) : `prev-hash-${idx}`,
+        hash: `chain-hash-${idx + 1}`,
+      })),
+    };
+  }
+
+  if (path === '/api/admin/sensitive-access') {
+    return { items: [], total: 0 };
+  }
+
+  if (path === '/api/approvals/inbox') {
+    const leaveItems = DEFAULT_LEAVES
+      .filter((l) => l.status === 'pending')
+      .map((l) => ({
+        id: l.id,
+        category: 'leave' as const,
+        title: `${l.leaveType.toUpperCase()} Leave (${l.days} days)`,
+        requester: l.employeeName,
+        employeeName: l.employeeName,
+        department: DEFAULT_EMPS.find((e) => e.id === l.employeeId)?.departmentName ?? 'Operations',
+        impactSummary: `${l.startDate} to ${l.endDate} · ${l.reason}`,
+        priority: 'normal',
+        currentStage: 'supervisor_review',
+        submittedAt: l.submittedAt,
+        canApprove: true,
+        allowedActions: ['approve', 'reject'],
+        href: '/leave',
+        previousDecisions: [],
+      }));
+    const expenseItems = DEFAULT_EXPENSES
+      .filter((x) => x.status === 'pending')
+      .map((x) => ({
+        id: x.id,
+        category: 'expense' as const,
+        title: x.title,
+        requester: x.employeeName,
+        employeeName: x.employeeName,
+        department: x.category,
+        impactSummary: `KES ${x.amountKes.toLocaleString()} · Receipt ${x.receiptReference ?? 'Pending'}`,
+        priority: 'normal',
+        currentStage: 'finance_review',
+        submittedAt: x.createdAt,
+        canApprove: true,
+        allowedActions: ['approve', 'reject'],
+        href: '/expenses',
+        previousDecisions: [],
+      }));
+    const swapItems = FALLBACK_SHIFT_SWAPS
+      .filter((s) => s.status === 'pending')
+      .map((s) => ({
+        id: s.id,
+        category: 'shift_swap' as const,
+        title: `Shift Swap: ${s.currentShiftName} -> ${s.proposedShiftName}`,
+        requester: s.requestingEmployeeName,
+        employeeName: s.requestingEmployeeName,
+        department: 'Production & Logistics',
+        impactSummary: `Cover with ${s.targetEmployeeName} · ${s.reason}`,
+        priority: 'normal',
+        currentStage: 'line_supervisor',
+        submittedAt: s.createdAt,
+        canApprove: true,
+        allowedActions: ['approve', 'reject'],
+        href: '/workforce-erp',
+        previousDecisions: [],
+      }));
+    const items = [...leaveItems, ...expenseItems, ...swapItems];
+    const countsByCategory: Record<string, number> = {};
+    for (const item of items) {
+      countsByCategory[item.category] = (countsByCategory[item.category] ?? 0) + 1;
+    }
+    return { items, total: items.length, countsByCategory };
+  }
+
+  if (path.startsWith('/api/approvals/inbox/') && path.endsWith('/decision') && method === 'POST') {
+    const parts = path.split('/');
+    const category = parts[4] ?? '';
+    const itemId = parts[5] ?? '';
+    const action = String(parsedBody.action ?? parsedBody.decision ?? 'approve');
+    if (category === 'leave') {
+      const target = DEFAULT_LEAVES.find((l) => l.id === itemId);
+      if (target) {
+        target.status = action === 'approve' ? 'approved' : 'rejected';
+        target.decidedAt = new Date().toISOString();
+      }
+    } else if (category === 'expense') {
+      const target = DEFAULT_EXPENSES.find((x) => x.id === itemId);
+      if (target) {
+        target.status = action === 'approve' || action === 'reimburse' ? 'approved' : 'rejected';
+        target.decidedAt = new Date().toISOString();
+      }
+    } else if (category === 'shift_swap') {
+      const target = FALLBACK_SHIFT_SWAPS.find((s) => s.id === itemId);
+      if (target) target.status = action === 'approve' ? 'approved' : 'rejected';
+    }
+    DEFAULT_AUDITS.unshift({
+      id: `audit-${Date.now()}`,
+      occurredAt: new Date().toISOString(),
+      actor: 'David Kibet (HR Admin)',
+      action: `INBOX_${category.toUpperCase()}_${action.toUpperCase()}`,
+      targetType: category || 'approval_item',
+      targetId: itemId,
+      summary: `Recorded '${action}' decision on ${category} item ${itemId}.`,
+      isDemo: true,
+    });
+    return { ok: true, category, itemId, action, recordedAt: new Date().toISOString() };
+  }
+
+  if (path === '/api/setup/status' || (path.startsWith('/api/setup/validate-step/') && method === 'POST')) {
+    const steps = [
+      {
+        stepNumber: 1,
+        id: 'organization_profile',
+        title: 'Organization Profile & Departments',
+        description: 'Company entities, locations, departments, and working calendars.',
+        status: 'complete',
+        checks: [
+          { key: 'org', label: 'Primary Rekker tenant configured', passed: true, detail: 'Rekker Limited' },
+          { key: 'depts', label: 'Departments seeded', passed: true, detail: `${DEFAULT_DEPTS.length} active units` },
+        ],
+        blockingIssues: [],
+        actionHref: '/people',
+      },
+      {
+        stepNumber: 2,
+        id: 'workforce_directory',
+        title: 'Employee Roster & §10 Particulars',
+        description: 'Active workforce directory and Kenyan Employment Act §10 coverage.',
+        status: 'complete',
+        checks: [
+          { key: 'headcount', label: 'Workforce records active', passed: true, detail: `${DEFAULT_EMPS.length} employees` },
+        ],
+        blockingIssues: [],
+        actionHref: '/people',
+      },
+      {
+        stepNumber: 3,
+        id: 'kenya_statutory_payroll',
+        title: 'Kenyan Statutory Rates & PAYE/NSSF/SHIF/AHL',
+        description: 'Legal review signoff on active statutory schedule.',
+        status: 'complete',
+        checks: [
+          { key: 'schedule', label: 'Active statutory schedule loaded', passed: true, detail: 'Kenya 2026 Schedule' },
+        ],
+        blockingIssues: [],
+        actionHref: '/payroll',
+      },
+      {
+        stepNumber: 4,
+        id: 'integrations',
+        title: 'External Integrations & Credentials',
+        description: 'Daraja M-Pesa B2C, Email relay, OpenAI LLM, and Python ML.',
+        status: 'awaiting_credentials',
+        checks: [
+          { key: 'ml_engine', label: 'Live API & Python ML Backend', passed: false, detail: 'Running in static browser preview mode' },
+        ],
+        blockingIssues: [],
+        actionHref: '/diagnostics',
+      },
+    ];
+    const completedSteps = steps.filter((s) => s.status === 'complete').length;
+    const totalSteps = steps.length;
+    const readinessPercentage = Math.round((completedSteps / totalSteps) * 100);
+    if (path.startsWith('/api/setup/validate-step/')) {
+      const stepId = path.split('/').pop() ?? '';
+      const step = steps.find((s) => s.id === stepId) ?? steps[0]!;
+      return { validatedAt: new Date().toISOString(), step, overallReadinessPercentage: readinessPercentage, goLiveReady: false };
+    }
+    return {
+      completedSteps,
+      totalSteps,
+      readinessPercentage,
+      goLiveReady: false,
+      steps,
+    };
+  }
+
+  if (path === '/api/metrics/catalog') {
+    const items = FALLBACK_GOVERNED_METRICS.map((m) => ({ ...m, authorizedForCaller: true }));
+    return {
+      items,
+      total: items.length,
+      governanceNote: 'Static preview governed metrics with small-group privacy suppression (minimumGroupSize enforced).',
+    };
+  }
+
+  if (path.startsWith('/api/metrics/compute/')) {
+    const metricId = path.replace('/api/metrics/compute/', '');
+    const def = FALLBACK_GOVERNED_METRICS.find((m) => m.id === metricId) ?? FALLBACK_GOVERNED_METRICS[0]!;
+    const deptFilter = searchParams.get('department') || null;
+    const scopedEmps = DEFAULT_EMPS.filter((e) => !deptFilter || e.departmentName === deptFilter);
+    const activeRun = FALLBACK_PAYROLL_RUNS[0];
+    let value: number | null = scopedEmps.length;
+    let breakdown: Array<{ label: string; value: number; suppressed?: boolean }> = [];
+
+    if (def.id === 'workforce_headcount_total') {
+      value = scopedEmps.length;
+      const byDept = new Map<string, number>();
+      for (const e of scopedEmps) byDept.set(e.departmentName, (byDept.get(e.departmentName) ?? 0) + 1);
+      breakdown = Array.from(byDept.entries()).map(([label, count]) => ({ label, value: count, suppressed: count < def.minimumGroupSize }));
+    } else if (def.id === 'workforce_active_count') {
+      const activeOnly = scopedEmps.filter((e) => e.status === 'active');
+      value = activeOnly.length;
+    } else if (def.id === 'leave_pending_approvals') {
+      value = DEFAULT_LEAVES.filter((l) => l.status === 'pending').length;
+    } else if (def.id === 'payroll_gross_monthly_kes') {
+      value = activeRun?.totalGross ?? 1625000;
+    } else if (def.id === 'payroll_employer_statutory_kes') {
+      value = (activeRun?.totalNssf ?? 84000) + (activeRun?.totalHousingLevy ?? 24375) + scopedEmps.length * 50;
+    } else if (def.id === 'workforce_casual_conversion_alerts') {
+      value = scopedEmps.filter((e) => e.employmentType === 'casual').length;
+    } else if (def.id === 'operations_shift_coverage_pct') {
+      const onLeave = scopedEmps.filter((e) => e.status === 'on_leave').length;
+      value = scopedEmps.length > 0 ? Math.round(((scopedEmps.length - onLeave) / scopedEmps.length) * 100) : 100;
+    } else if (def.id === 'safety_osh_open_incidents') {
+      value = FALLBACK_OSH_INCIDENTS.filter((i) => i.status !== 'closed').length;
+    } else if (def.id === 'brands_labour_cost_allocation_kes') {
+      value = (activeRun?.totalGross ?? 1625000) + (activeRun?.totalNssf ?? 84000) + (activeRun?.totalHousingLevy ?? 24375);
+    }
+
+    const suppressedSmallGroup = Boolean(deptFilter && scopedEmps.length > 0 && scopedEmps.length < def.minimumGroupSize);
+    if (suppressedSmallGroup) value = null;
+
+    return {
+      definition: { ...def, authorizedForCaller: true },
+      value,
+      suppressedSmallGroup,
+      ...(suppressedSmallGroup ? { suppressionReason: `Filtered group size (${scopedEmps.length}) is smaller than minimumGroupSize (${def.minimumGroupSize}).` } : {}),
+      breakdown,
+      provenance: {
+        metricIds: [def.id],
+        asOf: new Date().toISOString(),
+        rowCount: scopedEmps.length,
+        filters: { organizationId: 'rekker-demo', department: deptFilter },
+        minimumGroupSizeEnforced: def.minimumGroupSize,
+        sourceMode: 'static_browser_fallback',
+      },
+    };
+  }
+
+  if (path === '/api/employees/casual-alerts') {
+    const thresholdDays = Math.max(1, Math.min(365, Number(searchParams.get('thresholdDays') || 75)));
+    const alerts = DEFAULT_EMPS
+      .filter((e) => e.employmentType === 'casual')
+      .map((e) => {
+        const continuousDays = Math.max(0, Math.floor((Date.now() - new Date(e.startDate).getTime()) / 86400000));
+        return {
+          employeeId: e.id,
+          employeeNumber: e.employeeNumber,
+          fullName: `${e.firstName} ${e.lastName}`,
+          location: e.location,
+          startDate: e.startDate,
+          continuousDays,
+          daysTo90Threshold: Math.max(0, 90 - continuousDays),
+          severity: continuousDays >= 90 ? ('overdue' as const) : ('approaching' as const),
+          statutoryNote: 'Kenya Employment Act s.37 conversion review.',
+        };
+      })
+      .filter((a) => a.continuousDays >= thresholdDays);
+    return { thresholdDays, statutoryLimitDays: 90, totalAlerts: alerts.length, alerts };
+  }
+
+  if (path === '/api/reports/export-readiness' && method === 'POST') {
+    const audience = String(parsedBody.audience ?? 'executive_leadership');
+    const exportFormat = parsedBody.exportFormat === 'xlsx' || parsedBody.exportFormat === 'bundle' ? parsedBody.exportFormat : 'pdf';
+    const maskIndividualNames = Boolean(parsedBody.maskIndividualNames);
+    const includeSalaryTotals = Boolean(parsedBody.includeSalaryTotals);
+    const requiresMasking = !maskIndividualNames && (audience === 'external_regulator_audit' || Boolean(parsedBody.includeCensusDirectory));
+    const score = requiresMasking ? 3.2 : includeSalaryTotals ? 2.1 : 1.3;
+    return {
+      snapshot: {
+        audience,
+        exportFormat,
+        maskIndividualNames,
+        evaluatedAtUtc: new Date().toISOString(),
+      },
+      evaluation: {
+        model: 'static-odpc-rubric',
+        totalOutputTokens: 0,
+        requiresOdpcMasking: { probability: requiresMasking ? 0.88 : 0.14, confidence: 0.91, flagged: requiresMasking },
+        requiresStatutoryEscalation: { probability: 0.12, confidence: 0.89, flagged: false },
+        recommendedDistributionTier: {
+          choice: maskIndividualNames ? 'board_executive_summary' : 'hr_internal_restricted',
+          confidence: 0.9,
+          probabilities: { board_executive_summary: maskIndividualNames ? 0.82 : 0.18, hr_internal_restricted: maskIndividualNames ? 0.18 : 0.82 },
+        },
+        complianceRiskRubric: {
+          score,
+          normalizedScore: Math.round((score / 5) * 100) / 100,
+          confidence: 0.9,
+          topLevelIndex: Math.round(score),
+          topLevelLabel: score >= 3 ? 'Elevated PII Exposure (Mask Recommended)' : 'Low-Moderate Governed Export',
+          legend: { '1': 'Low', '2': 'Controlled', '3': 'Elevated', '4': 'Restricted' },
+          probabilities: { Low: 0.4, Controlled: 0.35, Elevated: 0.25 },
+        },
+      },
+    };
+  }
+
+  if (path === '/api/reports/export-audit' && method === 'POST') {
+    const auditId = `audit-${Date.now()}`;
+    DEFAULT_AUDITS.unshift({
+      id: auditId,
+      occurredAt: new Date().toISOString(),
+      actor: 'David Kibet (HR Admin)',
+      action: 'WORKFORCE_REPORT_EXPORTED',
+      targetType: 'workforce_report',
+      targetId: String(parsedBody.format ?? 'pdf'),
+      summary: `Exported workforce analytics report (${String(parsedBody.format ?? 'pdf').toUpperCase()}).`,
+      isDemo: true,
+    });
+    return { recorded: true, auditId, occurredAt: new Date().toISOString() };
+  }
+
+  if (path.startsWith('/api/payroll/runs/') && path.endsWith('/integrity-check')) {
+    const runId = path.split('/')[4] ?? FALLBACK_PAYROLL_RUNS[0]?.id ?? 'run_2026_03';
+    const activeCfg = DEFAULT_STATUTORY_CONFIGS.find((c) => c.isActive) ?? DEFAULT_STATUTORY_CONFIGS[0]!;
+    return {
+      runId,
+      statutorySchedule: activeCfg.name,
+      verificationStatus: 'verified',
+      itemsChecked: DEFAULT_EMPS.length,
+      passed: true,
+      issueCount: 0,
+      issues: [],
+    };
+  }
+
+  if (path.startsWith('/api/payroll/statutory-configs/') && path.endsWith('/verify') && method === 'POST') {
+    const cfgId = path.split('/')[4];
+    const target = DEFAULT_STATUTORY_CONFIGS.find((c) => c.id === cfgId) ?? DEFAULT_STATUTORY_CONFIGS[0]!;
+    return { ...target, verificationStatus: 'verified', verifiedAt: new Date().toISOString() };
+  }
+
+  if (path === '/api/workforce-erp/brands') {
+    if (method === 'POST') {
+      const code = String(parsedBody.code ?? 'BR').trim().toUpperCase() || 'BR';
+      const existing = FALLBACK_BRANDS.find((b) => b.id === parsedBody.id || b.code === code);
+      if (existing) {
+        existing.name = String(parsedBody.name ?? existing.name);
+        existing.category = String(parsedBody.category ?? existing.category);
+        existing.allocationSharePct = Number(parsedBody.allocationSharePct ?? existing.allocationSharePct);
+        existing.primarySite = String(parsedBody.primarySite ?? existing.primarySite);
+        existing.costCentre = String(parsedBody.costCentre ?? existing.costCentre);
+        existing.notes = String(parsedBody.notes ?? existing.notes);
+        existing.updatedAt = new Date().toISOString();
+      } else {
+        FALLBACK_BRANDS.push({
+          id: `brand-${Date.now()}`,
+          organizationId: 'rekker-demo',
+          code,
+          name: String(parsedBody.name ?? 'New Rekker Brand'),
+          category: String(parsedBody.category ?? 'Consumer Goods'),
+          allocationSharePct: Number(parsedBody.allocationSharePct ?? 10),
+          primarySite: String(parsedBody.primarySite ?? 'Nairobi Production Facility'),
+          costCentre: String(parsedBody.costCentre ?? `CC-BRD-${code}`),
+          isActive: true,
+          notes: String(parsedBody.notes ?? ''),
+          updatedAt: new Date().toISOString(),
+        });
+      }
+    }
+    const items = FALLBACK_BRANDS;
+    const activeRun = FALLBACK_PAYROLL_RUNS[0];
+    const totalGrossKes = activeRun?.totalGross ?? 1625000;
+    const totalEmployerNssfKes = activeRun?.totalNssf ?? 84000;
+    const totalEmployerAhlKes = activeRun?.totalHousingLevy ?? 24375;
+    const totalEmployerNitaKes = DEFAULT_EMPS.length * 50;
+    const totalLabourCostKes = totalGrossKes + totalEmployerNssfKes + totalEmployerAhlKes + totalEmployerNitaKes;
+    const weightSum = items.reduce((s, b) => s + Math.max(0, b.allocationSharePct), 0) || 1;
+    let running = 0;
+    const allocations = items.map((brand, idx) => {
+      const share = Math.max(0, brand.allocationSharePct) / weightSum;
+      const allocatedCostKes = idx === items.length - 1 ? totalLabourCostKes - running : Math.round(totalLabourCostKes * share);
+      if (idx < items.length - 1) running += allocatedCostKes;
+      return {
+        brandId: brand.id,
+        code: brand.code,
+        brandName: brand.name,
+        category: brand.category,
+        costCentre: brand.costCentre,
+        primarySite: brand.primarySite,
+        configuredSharePct: brand.allocationSharePct,
+        normalizedSharePct: Math.round(share * 1000) / 10,
+        allocatedCostKes,
+      };
+    });
+    const costAllocation = {
+      statutoryScheduleName: DEFAULT_STATUTORY_CONFIGS.find((c) => c.isActive)?.name ?? 'Kenya Statutory Schedule 2026',
+      headcount: DEFAULT_EMPS.length,
+      totalGrossKes,
+      totalEmployerNssfKes,
+      totalEmployerAhlKes,
+      totalEmployerNitaKes,
+      totalLabourCostKes,
+      sumAllocatedKes: allocations.reduce((s, a) => s + a.allocatedCostKes, 0),
+      exactReconciled: true,
+      allocations,
+    };
+    return method === 'POST' ? { brand: items[items.length - 1], costAllocation } : { items, total: items.length, costAllocation };
+  }
+
+  if (path === '/api/workforce-erp/osh') {
+    if (method === 'POST') {
+      const rec: FallbackOshIncident = {
+        id: `osh-${Date.now()}`,
+        organizationId: 'rekker-demo',
+        incidentNumber: `OSH-2026-00${FALLBACK_OSH_INCIDENTS.length + 1}`,
+        site: String(parsedBody.site ?? 'Nairobi Production Facility'),
+        departmentName: String(parsedBody.departmentName ?? 'Formulation & Filling'),
+        category: (parsedBody.category ?? 'near_miss') as FallbackOshIncident['category'],
+        severity: (parsedBody.severity ?? 'medium') as FallbackOshIncident['severity'],
+        title: String(parsedBody.title ?? 'Safety Incident'),
+        description: String(parsedBody.description ?? ''),
+        immediateAction: String(parsedBody.immediateAction ?? ''),
+        reportedByUserId: 'user_demo_admin_01',
+        reportedByEmployeeId: '10000000-0000-4000-8000-000000000007',
+        reportedByName: 'David Kibet',
+        status: 'reported',
+        correctiveOwner: parsedBody.correctiveOwner ? String(parsedBody.correctiveOwner) : null,
+        reportedAt: new Date().toISOString(),
+        closedAt: null,
+      };
+      FALLBACK_OSH_INCIDENTS.unshift(rec);
+      return rec;
+    }
+    return { items: FALLBACK_OSH_INCIDENTS, total: FALLBACK_OSH_INCIDENTS.length, scope: 'organization' };
+  }
+
+  if (path.startsWith('/api/workforce-erp/osh/') && method === 'PATCH') {
+    const id = path.replace('/api/workforce-erp/osh/', '');
+    const inc = FALLBACK_OSH_INCIDENTS.find((i) => i.id === id);
+    if (inc && parsedBody.status) {
+      inc.status = parsedBody.status;
+      if (parsedBody.status === 'closed') inc.closedAt = new Date().toISOString();
+    }
+    return inc ?? { ok: true };
   }
 
   return { ok: true };

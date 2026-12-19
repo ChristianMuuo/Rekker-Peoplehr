@@ -379,7 +379,7 @@ export function LeaveCoverageAndCalendarPanel({
             <p className="mt-1 text-xs text-stone-500">
               Interactive monthly schedule, public holidays &amp; department coverage. Timezone:{' '}
               <span className="font-semibold text-stone-700">
-                {calendarData?.workCalendar.timezone ?? 'Africa/Nairobi (EAT)'}
+                {calendarData?.workCalendar?.timezone ?? 'Africa/Nairobi (EAT)'}
               </span>
             </p>
           </div>
@@ -532,25 +532,25 @@ export function LeaveCoverageAndCalendarPanel({
           <div className="rounded-xl border border-stone-200 bg-[#faf8f5] p-3">
             <p className="text-[11px] font-medium text-stone-500">Employees on Leave</p>
             <p className="mt-0.5 font-display text-lg font-bold text-stone-900">
-              {calendarData?.summary.totalEmployeesOnLeave ?? 0}
+              {calendarData?.summary?.totalEmployeesOnLeave ?? 0}
             </p>
           </div>
           <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3">
             <p className="text-[11px] font-medium text-emerald-700">Approved Spans</p>
             <p className="mt-0.5 font-display text-lg font-bold text-emerald-800">
-              {calendarData?.summary.approvedCount ?? 0}
+              {calendarData?.summary?.approvedCount ?? 0}
             </p>
           </div>
           <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3">
             <p className="text-[11px] font-medium text-amber-700">Pending Decisions</p>
             <p className="mt-0.5 font-display text-lg font-bold text-amber-800">
-              {calendarData?.summary.pendingCount ?? 0}
+              {calendarData?.summary?.pendingCount ?? 0}
             </p>
           </div>
           <div className="rounded-xl border border-purple-200 bg-purple-50/50 p-3">
             <p className="text-[11px] font-medium text-purple-700">Gazetted Holidays</p>
             <p className="mt-0.5 font-display text-lg font-bold text-purple-800">
-              {calendarData?.summary.holidaysCount ?? 0}
+              {calendarData?.summary?.holidaysCount ?? 0}
             </p>
           </div>
         </div>

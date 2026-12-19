@@ -1154,9 +1154,9 @@ function LeavePage() {
             {statutoryRefQuery.data?.primaryStatute ?? 'Employment Act 2007 (Cap 226)'} · Every balance change records an immutable transaction.
           </p>
         </div>
-        {statutoryRefQuery.data && (
-          <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${statutoryRefQuery.data.configuredPolicyChecks.every(c => c.compliant) ? 'bg-[#e8f2eb] text-[#34734d]' : 'bg-[#fbf0da] text-[#785716]'}`}>
-            {statutoryRefQuery.data.configuredPolicyChecks.every(c => c.compliant) ? 'Statutory Floors Verified' : 'Review Required'}
+        {statutoryRefQuery.data?.configuredPolicyChecks && (
+          <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${(statutoryRefQuery.data.configuredPolicyChecks ?? []).every(c => c.compliant) ? 'bg-[#e8f2eb] text-[#34734d]' : 'bg-[#fbf0da] text-[#785716]'}`}>
+            {(statutoryRefQuery.data.configuredPolicyChecks ?? []).every(c => c.compliant) ? 'Statutory Floors Verified' : 'Review Required'}
           </span>
         )}
       </div>
@@ -1827,11 +1827,11 @@ function SettingsPage() {
               <p className="mt-1 text-xs text-stone-500">Live server verification of organizational structure, Kenyan statutory payroll, MFA security, and integrations.</p>
             </div>
             <span className={`rounded-full px-3 py-1 text-xs font-bold ${setupStatusQuery.data.goLiveReady ? 'bg-[#e8f2eb] text-[#34734d]' : 'bg-[#fbf0da] text-[#785716]'}`} data-testid="badge-setup-readiness">
-              {setupStatusQuery.data.completedSteps}/{setupStatusQuery.data.totalSteps} Complete ({setupStatusQuery.data.readinessPercentage}%)
+              {setupStatusQuery.data.completedSteps ?? 0}/{setupStatusQuery.data.totalSteps ?? 0} Complete ({setupStatusQuery.data.readinessPercentage ?? 0}%)
             </span>
           </div>
           <div className="mt-4 grid gap-3 md:grid-cols-2">
-            {setupStatusQuery.data.steps.map(step => (
+            {(setupStatusQuery.data.steps ?? []).map(step => (
               <div key={step.id} className="rounded-xl border border-stone-200 p-4" data-testid={`card-setup-step-${step.id}`}>
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -1839,11 +1839,11 @@ function SettingsPage() {
                     <p className="mt-0.5 text-[11px] text-stone-500">{step.description}</p>
                   </div>
                   <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${step.status === 'complete' ? 'bg-[#e8f2eb] text-[#34734d]' : step.status === 'awaiting_credentials' ? 'bg-stone-100 text-stone-700' : 'bg-[#fdf2f2] text-[#9b1c1c]'}`}>
-                    {step.status.replaceAll('_', ' ')}
+                    {(step.status ?? 'pending').replaceAll('_', ' ')}
                   </span>
                 </div>
                 <ul className="mt-2.5 space-y-1 text-[11px] text-stone-600">
-                  {step.checks.map(chk => (
+                  {(step.checks ?? []).map(chk => (
                     <li key={chk.key} className="flex items-center justify-between gap-2">
                       <span>{chk.passed ? '✓' : '•'} {chk.label}</span>
                       <span className="text-stone-400">{chk.detail}</span>
@@ -1872,7 +1872,7 @@ function SettingsPage() {
               </p>
             </div>
             <span className="rounded-md bg-stone-100 px-2.5 py-1 text-[11px] font-semibold text-stone-700 tabular-nums">
-              {accessReportQuery.data.activeDelegations.length} active delegation(s)
+              {(accessReportQuery.data.activeDelegations ?? []).length} active delegation(s)
             </span>
           </div>
 
@@ -1889,7 +1889,7 @@ function SettingsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100 tabular-nums">
-                {accessReportQuery.data.roles.map((r) => (
+                {(accessReportQuery.data.roles ?? []).map((r) => (
                   <tr key={r.role} className="hover:bg-stone-50/70">
                     <td className="px-3 py-2 font-semibold capitalize text-stone-800">{r.role.replaceAll('_', ' ')}</td>
                     <td className="px-3 py-2 font-mono text-[11px] text-stone-600">{r.defaultScope}</td>
@@ -1904,11 +1904,11 @@ function SettingsPage() {
           </div>
 
           <div className="mt-4 grid gap-3 md:grid-cols-2 text-xs">
-            {accessReportQuery.data.sodConflictRules.map((rule) => (
+            {(accessReportQuery.data.sodConflictRules ?? []).map((rule) => (
               <div key={rule.id} className="rounded-xl border border-stone-200 bg-[#faf8f5] p-3.5">
                 <p className="font-bold text-stone-800">{rule.title}</p>
                 <p className="mt-1 text-stone-600">{rule.rationale}</p>
-                <p className="mt-1 font-mono text-[10px] text-stone-500">Conflicting pair: {rule.conflictingPermissions.join(' + ')}</p>
+                <p className="mt-1 font-mono text-[10px] text-stone-500">Conflicting pair: {(rule.conflictingPermissions ?? []).join(' + ')}</p>
               </div>
             ))}
           </div>
