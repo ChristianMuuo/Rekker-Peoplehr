@@ -294,8 +294,8 @@ function AppFrame() {
   const renderNav = (items: NavItem[]) => items.map(item => {
     const Icon = item.icon;
     return <Link key={item.href} href={item.href} onClick={() => setMobileOpen(false)} data-testid={`link-nav-${item.href.slice(1)}`}
-      className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-[13px] font-semibold transition-colors ${location === item.href || (item.href === '/people' && location.startsWith('/people/')) ? 'bg-[#f9e9e6] text-[#a91919]' : 'text-stone-600 hover:bg-stone-100 hover:text-stone-950'}`}>
-      <Icon size={17} strokeWidth={1.8} /><span>{item.label}</span>
+      className={`flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-semibold transition-colors ${location === item.href || (item.href === '/people' && location.startsWith('/people/')) ? 'bg-[#f9e9e6] text-[#a91919]' : 'text-stone-600 hover:bg-stone-100 hover:text-stone-950'}`}>
+      <Icon size={16} strokeWidth={1.8} /><span>{item.label}</span>
       {item.href === '/approvals' && <span className="ml-auto rounded-full bg-[#f5d8d4] px-2 py-0.5 text-[10px] text-[#a91919]" data-testid="badge-approvals-nav">{notificationCount > 0 ? notificationCount : 'Open'}</span>}
     </Link>;
   });
@@ -336,32 +336,46 @@ function AppFrame() {
     <div className="flex min-h-[100dvh]">
       {mobileOpen && <button aria-label="Close navigation" className="fixed inset-0 z-30 bg-stone-950/40 md:hidden" onClick={() => setMobileOpen(false)} data-testid="button-close-nav-overlay" />}
       <aside className={`fixed inset-y-0 left-0 z-40 flex w-[248px] flex-col border-r border-stone-200 bg-white transition-transform md:sticky md:top-0 md:h-[100dvh] md:translate-x-0 ${mobileOpen ? 'translate-x-0' : '-translate-x-full'}`}>
-        <div className="flex h-[72px] items-center justify-between border-b border-stone-100 px-5">
+        <div className="flex h-[64px] shrink-0 items-center justify-between border-b border-stone-100 px-5">
           <Link href="/overview" className="flex items-center gap-3" data-testid="link-sidebar-brand">
             <img src="https://rekker.co.ke/Logo.jpg" alt="Rekker" className="h-8 w-auto" data-testid="img-sidebar-logo" />
             <span className="border-l border-stone-300 pl-3 font-display text-[13px] font-bold text-stone-800">PeopleOS</span>
           </Link>
           <button className="btn btn-ghost min-h-8 px-2 md:hidden" onClick={() => setMobileOpen(false)} aria-label="Close menu" data-testid="button-close-menu"><X size={17} /></button>
         </div>
-        <div className="px-3 pt-5">
-          <div className="mb-2 px-3 text-[10px] font-bold uppercase tracking-[.16em] text-stone-400">Workspace</div>{renderNav(primaryNav)}
-        </div>
-        <div className="mt-6 flex-1 overflow-y-auto px-3">
-          <div className="mb-2 mt-6 px-3 text-[10px] font-bold uppercase tracking-[.16em] text-stone-400">People operations</div>{renderNav(visibleWorkNav)}
-          <div className="mb-2 mt-6 px-3 text-[10px] font-bold uppercase tracking-[.16em] text-stone-400">Labs &amp; Extensions</div>{renderNav(workforceErpNav)}
-          <div className="mb-2 mt-6 px-3 text-[10px] font-bold uppercase tracking-[.16em] text-stone-400">Governance</div>{renderNav(nav.slice(primaryNav.length + visibleWorkNav.length + workforceErpNav.length))}
-        </div>
-        <div className="border-t border-stone-100 p-3">
-          <div className="mb-2 grid grid-cols-2 gap-1.5">
-            <a href="https://rekker.co.ke/" target="_blank" rel="noreferrer" className="flex items-center justify-center rounded-lg border border-stone-200 py-1.5 text-[11px] font-semibold text-stone-700 hover:bg-stone-50" data-testid="link-ext-rekker">rekker.co.ke ↗</a>
-            <a href="https://shop.rekker.co.ke/" target="_blank" rel="noreferrer" className="flex items-center justify-center rounded-lg border border-stone-200 py-1.5 text-[11px] font-semibold text-stone-700 hover:bg-stone-50" data-testid="link-ext-shop">shop.rekker ↗</a>
-            <Link href="/trade" className="col-span-2 flex items-center justify-center rounded-lg border border-red-200 bg-red-50/50 py-1.5 text-[11px] font-bold text-[#C71D1D] hover:bg-red-100" data-testid="link-ext-trade">trade.rekker ↗</Link>
+        <nav aria-label="Main navigation" className="min-h-0 flex-1 overflow-y-auto px-3 py-3 space-y-5">
+          <div>
+            <div className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-[.16em] text-stone-400">Workspace</div>
+            {renderNav(primaryNav)}
           </div>
-          <div className="mb-3 rounded-xl bg-[#f7f4f0] p-3">
-            <div className="flex items-center gap-2"><span className="h-2 w-2 rounded-full bg-[#338956]" /><span className="text-xs font-bold text-stone-800">{auth.isDemo ? 'Demo workspace' : 'Live workspace'}</span></div>
-            <p className="mt-1 text-[11px] leading-4 text-stone-500">{auth.organizationName} · {auth.role.replaceAll('_', ' ')}</p>
+          <div>
+            <div className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-[.16em] text-stone-400">People operations</div>
+            {renderNav(visibleWorkNav)}
           </div>
-          <button onClick={() => signOut({ redirectUrl: basePath || '/' })} className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-xs font-semibold text-stone-600 hover:bg-stone-100" data-testid="button-sign-out"><LogOut size={16} /> Sign out</button>
+          <div>
+            <div className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-[.16em] text-stone-400">Labs &amp; Extensions</div>
+            {renderNav(workforceErpNav)}
+          </div>
+          {nav.length > primaryNav.length + visibleWorkNav.length + workforceErpNav.length && (
+            <div>
+              <div className="mb-1.5 px-3 text-[10px] font-bold uppercase tracking-[.16em] text-stone-400">Governance</div>
+              {renderNav(nav.slice(primaryNav.length + visibleWorkNav.length + workforceErpNav.length))}
+            </div>
+          )}
+        </nav>
+        <div className="shrink-0 border-t border-stone-100 p-2.5 space-y-2">
+          <div className="grid grid-cols-2 gap-1.5">
+            <a href="https://rekker.co.ke/" target="_blank" rel="noreferrer" className="flex items-center justify-center rounded-lg border border-stone-200 py-1 text-[11px] font-semibold text-stone-700 hover:bg-stone-50" data-testid="link-ext-rekker">rekker.co.ke ↗</a>
+            <a href="https://shop.rekker.co.ke/" target="_blank" rel="noreferrer" className="flex items-center justify-center rounded-lg border border-stone-200 py-1 text-[11px] font-semibold text-stone-700 hover:bg-stone-50" data-testid="link-ext-shop">shop.rekker ↗</a>
+            <Link href="/trade" className="col-span-2 flex items-center justify-center rounded-lg border border-red-200 bg-red-50/50 py-1 text-[11px] font-bold text-[#C71D1D] hover:bg-red-100" data-testid="link-ext-trade">trade.rekker ↗</Link>
+          </div>
+          <div className="flex items-center justify-between gap-2 rounded-xl bg-[#f7f4f0] px-3 py-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5"><span className="h-2 w-2 shrink-0 rounded-full bg-[#338956]" /><span className="text-[11px] font-bold text-stone-800">{auth.isDemo ? 'Demo workspace' : 'Live workspace'}</span></div>
+              <p className="truncate text-[10px] text-stone-500">{auth.organizationName} · {auth.role.replaceAll('_', ' ')}</p>
+            </div>
+            <button onClick={() => signOut({ redirectUrl: basePath || '/' })} className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-stone-700 hover:bg-stone-100" title="Sign out" data-testid="button-sign-out"><LogOut size={13} /> Sign out</button>
+          </div>
         </div>
       </aside>
       <div className="min-w-0 flex-1">
