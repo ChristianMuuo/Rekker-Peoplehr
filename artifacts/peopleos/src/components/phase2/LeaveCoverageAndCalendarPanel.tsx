@@ -622,10 +622,10 @@ export function LeaveCoverageAndCalendarPanel({
                               ? 'bg-emerald-100/70 text-emerald-900 hover:bg-emerald-200 border-l-2 border-emerald-600'
                               : 'bg-amber-100/70 text-amber-900 hover:bg-amber-200 border-l-2 border-amber-600'
                           } ${entry.isOwn ? 'ring-1 ring-blue-500 font-semibold' : ''}`}
-                          title={`${entry.employeeName} (${entry.displayType}) - ${entry.status}`}
+                          title={`${entry.employeeName ?? 'Employee'} (${entry.displayType ?? ''}) - ${entry.status ?? ''}`}
                         >
-                          <span className="font-semibold">{entry.employeeName.split(' ')[0]}</span> ·{' '}
-                          {entry.displayType}
+                          <span className="font-semibold">{String(entry.employeeName ?? 'Staff').split(' ')[0]}</span> ·{' '}
+                          {entry.displayType ?? 'Leave'}
                         </button>
                       ))}
 

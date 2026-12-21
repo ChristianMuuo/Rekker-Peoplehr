@@ -112,6 +112,13 @@ export function InteractiveLeaveCalendar() {
     }
   };
 
+  const toIsoDate = (v: string | Date | undefined | null): string => {
+    if (!v) return '';
+    if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)) return v.slice(0, 10);
+    const d = new Date(v);
+    return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
+  };
+
   // Filter requests matching selected month/year and filters
   const filteredRequests = useMemo(() => {
     const monthStr = String(currentMonth + 1).padStart(2, '0');
@@ -123,8 +130,9 @@ export function InteractiveLeaveCalendar() {
       const dept = req.departmentName || empDeptMap.get(req.employeeId) || 'General';
       if (departmentFilter && dept !== departmentFilter) return false;
 
-      const start = new Date(req.startDate).toISOString().slice(0, 10);
-      const end = new Date(req.endDate).toISOString().slice(0, 10);
+      const start = toIsoDate(req.startDate);
+      const end = toIsoDate(req.endDate);
+      if (!start || !end) return false;
 
       // Check if leave overlaps with current month
       const monthStart = `${prefix}-01`;
@@ -271,9 +279,9 @@ export function InteractiveLeaveCalendar() {
               const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
 
               const dayRequests = filteredRequests.filter((req) => {
-                const start = new Date(req.startDate).toISOString().slice(0, 10);
-                const end = new Date(req.endDate).toISOString().slice(0, 10);
-                return dateStr >= start && dateStr <= end;
+                const start = toIsoDate(req.startDate);
+                const end = toIsoDate(req.endDate);
+                return Boolean(start && end) && dateStr >= start && dateStr <= end;
               });
 
               return (

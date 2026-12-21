@@ -164,7 +164,7 @@ export function PredictiveMlPage() {
               {(activeResult?.predictions?.length ?? 0) > 0 ? (
                 <div className="h-64">
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={(activeResult.predictions || []).slice(0, 6).map((p: any) => ({ name: p.employeeName.split(' ')[0], riskPct: Math.round(p.attritionProbability * 100) }))}>
+                    <BarChart data={(Array.isArray(activeResult?.predictions) ? activeResult.predictions : []).slice(0, 6).map((p: any) => ({ name: String(p.employeeName ?? 'Staff').split(' ')[0], riskPct: Math.round((Number(p.attritionProbability) || 0) * 100) }))}>
                       <CartesianGrid strokeDasharray="3 3" stroke="#e7e5e4" />
                       <XAxis dataKey="name" tick={{ fontSize: 11 }} />
                       <YAxis unit="%" tick={{ fontSize: 11 }} />
@@ -389,7 +389,7 @@ export function PredictiveMlPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-100">
-              {(modelRegistry.data?.models ?? []).map((m: any) => (
+              {(Array.isArray(modelRegistry.data?.models) ? modelRegistry.data.models : []).map((m: any) => (
                 <tr key={m.id || m.taskType}>
                   <td className="px-4 py-3 font-bold text-stone-900">
                     {m.name}

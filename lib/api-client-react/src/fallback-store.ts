@@ -1983,12 +1983,121 @@ const FALLBACK_PAYROLL_RUNS: Array<any> = [
     };
   }
 
+  if (path === '/api/ml/models') {
+    const models = [
+      { id: 'mod_attrition', taskType: 'attrition', name: 'Employee Attrition Predictor', algorithm: 'XGBClassifier (Gradient Boosted Trees)', activeVersionId: '1.2.0', status: 'awaiting_evaluation', latestMetrics: {}, dataProvenance: 'not_yet_evaluated' },
+      { id: 'mod_workforce_forecast', taskType: 'workforce_forecast', name: 'Workforce Demand Forecaster', algorithm: 'Scikit-learn Ridge Regression', activeVersionId: '1.2.0', status: 'awaiting_evaluation', latestMetrics: {}, dataProvenance: 'not_yet_evaluated' },
+      { id: 'mod_candidate_match', taskType: 'candidate_match', name: 'Candidate-Job Semantic Matcher', algorithm: 'TF-IDF Vectorizer + Cosine Similarity', activeVersionId: '1.2.0', status: 'awaiting_evaluation', latestMetrics: {}, dataProvenance: 'not_yet_evaluated' },
+      { id: 'mod_payroll_anomalies', taskType: 'payroll_anomalies', name: 'Payroll Anomaly Detector', algorithm: 'IsolationForest + Robust MAD Z-Score', activeVersionId: '1.2.0', status: 'awaiting_evaluation', latestMetrics: {}, dataProvenance: 'not_yet_evaluated' },
+      { id: 'mod_attendance_anomalies', taskType: 'attendance_anomalies', name: 'Attendance Anomaly Detector', algorithm: 'IsolationForest + Duplicate Event Rule', activeVersionId: '1.2.0', status: 'awaiting_evaluation', latestMetrics: {}, dataProvenance: 'not_yet_evaluated' },
+      { id: 'mod_skills_gap', taskType: 'skills_gap', name: 'Competency Skills-Gap Matrix', algorithm: 'Rule-Based Competency Vector Matching', activeVersionId: '1.2.0', status: 'awaiting_evaluation', latestMetrics: {}, dataProvenance: 'not_yet_evaluated' },
+      { id: 'mod_sentiment', taskType: 'sentiment', name: 'Employee Sentiment & Burnout NLP', algorithm: 'TF-IDF + LogisticRegression Classifier', activeVersionId: '1.2.0', status: 'awaiting_evaluation', latestMetrics: {}, dataProvenance: 'not_yet_evaluated' },
+      { id: 'mod_performance_trends', taskType: 'performance_trends', name: 'Performance OKR Momentum Analyzer', algorithm: 'Statistical Z-Score & Distribution Quartiles', activeVersionId: '1.2.0', status: 'awaiting_evaluation', latestMetrics: {}, dataProvenance: 'not_yet_evaluated' },
+    ];
+    return { models, count: models.length, registryVersion: '1.2.0' };
+  }
+
+  if (path.startsWith('/api/ml/models/') && path.endsWith('/approve') && method === 'POST') {
+    const taskType = path.split('/')[4] ?? 'attrition';
+    return {
+      success: true,
+      model: { id: `mod_${taskType}`, taskType, status: 'approved', approvedAt: new Date().toISOString() },
+    };
+  }
+
+  if (path.startsWith('/api/ml/predict/') && method === 'POST') {
+    const taskType = path.replace('/api/ml/predict/', '');
+    if (taskType === 'attrition') {
+      return {
+        taskType,
+        status: 'completed',
+        analyticsMode: 'STATIC_VERCEL_FALLBACK_DEMO',
+        dataProvenance: 'static_browser_fallback',
+        evaluationMetrics: { cvRocAuc: 0.84, cvF1Score: 0.78 },
+        predictions: DEFAULT_EMPS.slice(0, 6).map((emp, idx) => ({
+          employeeId: emp.id,
+          employeeName: `${emp.firstName} ${emp.lastName}`,
+          attritionProbability: Number((0.14 + idx * 0.08).toFixed(2)),
+          riskTier: idx >= 4 ? 'high' : idx >= 2 ? 'medium' : 'low',
+          confidenceInterval: [0.08 + idx * 0.06, 0.22 + idx * 0.09],
+          topDrivers: [
+            { feature: emp.employmentType === 'contract' ? 'Contract Expiry Horizon' : 'Tenure Stability', direction: emp.employmentType === 'contract' ? 'increases_risk' : 'decreases_risk', impact: 0.14 },
+          ],
+        })),
+      };
+    }
+    if (taskType === 'workforce_forecast') {
+      return {
+        taskType,
+        status: 'completed',
+        analyticsMode: 'STATIC_VERCEL_FALLBACK_DEMO',
+        dataProvenance: 'static_browser_fallback',
+        evaluationMetrics: { inSampleMae: 0.42, budgetedTotal: DEFAULT_DEPTS.reduce((s, d) => s + d.budgetedPositions, 0) },
+        forecast: [
+          { label: fbShortMonth(1), projectedHeadcount: DEFAULT_EMPS.length + 1, lowerBound95: DEFAULT_EMPS.length, upperBound95: DEFAULT_EMPS.length + 2 },
+          { label: fbShortMonth(2), projectedHeadcount: DEFAULT_EMPS.length + 2, lowerBound95: DEFAULT_EMPS.length, upperBound95: DEFAULT_EMPS.length + 4 },
+          { label: fbShortMonth(3), projectedHeadcount: DEFAULT_EMPS.length + 3, lowerBound95: DEFAULT_EMPS.length + 1, upperBound95: DEFAULT_EMPS.length + 5 },
+        ],
+      };
+    }
+    if (taskType === 'sentiment') {
+      return {
+        taskType,
+        status: 'completed',
+        analyticsMode: 'STATIC_VERCEL_FALLBACK_DEMO',
+        dataProvenance: 'static_browser_fallback',
+        averagePolarity: 0.64,
+        atRiskCount: 1,
+        entries: [
+          { id: 'sent-1', author: 'Formulation Team Pulse', sentiment: 'positive', excerpt: 'Clear batch shift handovers and safety briefings.', polarityScore: 0.78, burnoutSignalPct: 12 },
+          { id: 'sent-2', author: 'Fleet Dispatch Pulse', sentiment: 'at_risk', excerpt: 'High peak-week delivery volume requesting relief driver rotation.', polarityScore: -0.24, burnoutSignalPct: 68 },
+        ],
+      };
+    }
+    if (taskType === 'skills_gap') {
+      return {
+        taskType,
+        status: 'completed',
+        analyticsMode: 'STATIC_VERCEL_FALLBACK_DEMO',
+        dataProvenance: 'static_browser_fallback',
+        organizationSkillReadinessPct: 84,
+        employeeGaps: DEFAULT_EMPS.slice(0, 4).map((e, i) => ({
+          employeeId: e.id,
+          employeeName: `${e.firstName} ${e.lastName}`,
+          departmentName: e.departmentName,
+          coveragePct: 78 + i * 5,
+          missingSkills: i === 0 ? ['ISO 22716 GMP Refresher'] : [],
+          recommendedTraining: ['DOSHS & GMP Quality Standards'],
+        })),
+      };
+    }
+    return {
+      taskType,
+      status: 'completed',
+      analyticsMode: 'STATIC_VERCEL_FALLBACK_DEMO',
+      dataProvenance: 'static_browser_fallback',
+      anomalies: [],
+    };
+  }
+
+  if (path === '/api/ml/audit') {
+    return { audits: [], count: 0 };
+  }
+
   if (path.startsWith('/api/ml/')) {
     return {
       engine: 'Static Browser Fallback (Connect API Server + Python ML Engine for live XGBoost / Scikit-learn inference)',
+      generatedAt: new Date().toISOString(),
       analyticsMode: 'STATIC_VERCEL_FALLBACK_DEMO',
       disclaimer: 'Browser-only static fallback mode active; connect the Express + Python ML service for live trained model execution.',
-      models: {},
+      models: {
+        attrition: { taskType: 'attrition', algorithm: 'XGBClassifier', evaluationMetrics: null, status: 'awaiting_run' },
+        workforce_forecast: { taskType: 'workforce_forecast', algorithm: 'Ridge Regression', evaluationMetrics: null, status: 'awaiting_run' },
+        sentiment: { taskType: 'sentiment', algorithm: 'TF-IDF LogisticRegression', evaluationMetrics: null, status: 'awaiting_run' },
+        skills_gap: { taskType: 'skills_gap', algorithm: 'Rule-Based Competency Matching', evaluationMetrics: null, status: 'awaiting_run' },
+        payroll_anomalies: { taskType: 'payroll_anomalies', algorithm: 'IsolationForest', evaluationMetrics: null, status: 'awaiting_run' },
+        attendance_anomalies: { taskType: 'attendance_anomalies', algorithm: 'IsolationForest', evaluationMetrics: null, status: 'awaiting_run' },
+      },
     };
   }
 
@@ -2022,12 +2131,14 @@ const FALLBACK_PAYROLL_RUNS: Array<any> = [
           location: emp?.location ?? 'Nairobi',
           leaveType: l.leaveType,
           leaveTypeName: pol?.name ?? l.leaveType,
+          displayType: pol?.name ?? l.leaveType,
           startDate: l.startDate,
           endDate: l.endDate,
           halfDay: 'none' as const,
           days: l.days,
           status: l.status,
           reason: l.reason,
+          isOwn: false,
           submittedAt: l.submittedAt,
         };
       })
@@ -2037,12 +2148,15 @@ const FALLBACK_PAYROLL_RUNS: Array<any> = [
     const distinctEmployees = new Set(entries.map((e) => e.employeeId)).size;
 
     return {
-      period: { month, start, end },
+      period: { month, startDate: start, endDate: end, start, end },
       workCalendar: {
         id: 'cal-default',
         name: 'Nairobi HQ Standard (Mon-Fri)',
         timezone: 'Africa/Nairobi',
+        workdays: [1, 2, 3, 4, 5],
         weekendDays: [0, 6],
+        shiftStartTime: '08:00',
+        shiftEndTime: '17:00',
       },
       holidays,
       entries,

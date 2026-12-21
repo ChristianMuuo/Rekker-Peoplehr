@@ -96,5 +96,15 @@ describe("Static Vercel Fallback Store Coverage", () => {
 
     const inbox = handleFallbackApi("/api/approvals/inbox", "GET");
     assert.ok(Array.isArray(inbox.items));
+
+    const mlModels = handleFallbackApi("/api/ml/models", "GET");
+    assert.ok(Array.isArray(mlModels.models) && mlModels.models.length > 0);
+
+    const mlOverview = handleFallbackApi("/api/ml/overview", "GET");
+    assert.ok(mlOverview.models && typeof mlOverview.models === "object");
+
+    const mlPred = handleFallbackApi("/api/ml/predict/attrition", "POST", {});
+    assert.equal(mlPred.taskType, "attrition");
+    assert.ok(Array.isArray(mlPred.predictions) && mlPred.predictions.length > 0);
   });
 });
