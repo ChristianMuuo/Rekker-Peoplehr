@@ -60,6 +60,7 @@ import {
   CartesianGrid,
 } from 'recharts';
 import { apiGet, apiPost } from '../lib/api';
+import { downloadCsv } from '../lib/csv';
 
 export function TradePage() {
   const qc = useQueryClient();
@@ -753,6 +754,17 @@ export function TradePage() {
   return (
     <div className="space-y-6 pb-16">
       {/* Banner Notifications */}
+      <div className="flex flex-wrap justify-end gap-2">
+        {([['orders', ordersQuery.data], ['invoices', invoicesQuery.data]] as [string, any][]).map(([key, data]) => {
+          const rows = Array.isArray(data) ? data : (data?.[key] ?? data?.items ?? []);
+          return (
+            <button key={key} type="button" disabled={!rows.length} className="btn btn-secondary text-xs disabled:opacity-50" onClick={() => downloadCsv(`rekker-${key}`, rows)}>
+              Export {key} CSV
+            </button>
+          );
+        })}
+      </div>
+
       {banner && (
         <div
           className={`flex items-center justify-between rounded-xl p-4 shadow-sm transition-all ${
@@ -2163,19 +2175,8 @@ export function TradePage() {
                         onClick={async () => {
                           try {
                             const note = await apiGet<any>(`/api/trade/orders/${s.orderId}/delivery-note`);
-                            alert(
-                              `REKKER CONSIGNMENT DELIVERY NOTE\n` +
-                              `----------------------------------------\n` +
-                              `Note #: ${note.deliveryNoteNumber}\n` +
-                              `Order #: ${note.orderNumber}\n` +
-                              `Consignment: ${note.consignmentNumber}\n` +
-                              `Customer: ${note.customerName}\n` +
-                              `Destination: ${note.deliveryAddress}\n` +
-                              `Driver: ${note.driverName} (${note.vehicleRegistration})\n` +
-                              `Total Cartons: ${note.totalCartons}\n` +
-                              `Dispatched: ${note.dispatchTimestamp ? new Date(note.dispatchTimestamp).toLocaleString('en-KE') : 'Today'}\n` +
-                              `Sign-Off: ${note.requiresDualSignature ? 'Dual Driver & Store Receiver signatures verified' : 'Standard'}`
-                            );
+                            downloadCsv(`delivery-note-${note.deliveryNoteNumber}`, [note]);
+                            setBanner({ type: 'success', message: `Delivery note ${note.deliveryNoteNumber} downloaded.` });
                           } catch (err: any) {
                             setBanner({ type: 'error', message: err.message || 'Could not fetch delivery note.' });
                           }

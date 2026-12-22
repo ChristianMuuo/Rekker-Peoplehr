@@ -2023,7 +2023,7 @@ const FALLBACK_PAYROLL_RUNS: Array<any> = [
         status: 'completed',
         analyticsMode: 'STATIC_VERCEL_FALLBACK_DEMO',
         dataProvenance: 'static_browser_fallback',
-        evaluationMetrics: { cvRocAuc: 0.84, cvF1Score: 0.78 },
+        evaluationMetrics: null,
         predictions: DEFAULT_EMPS.slice(0, 6).map((emp, idx) => ({
           employeeId: emp.id,
           employeeName: `${emp.firstName} ${emp.lastName}`,
@@ -2042,7 +2042,7 @@ const FALLBACK_PAYROLL_RUNS: Array<any> = [
         status: 'completed',
         analyticsMode: 'STATIC_VERCEL_FALLBACK_DEMO',
         dataProvenance: 'static_browser_fallback',
-        evaluationMetrics: { inSampleMae: 0.42, budgetedTotal: DEFAULT_DEPTS.reduce((s, d) => s + d.budgetedPositions, 0) },
+        evaluationMetrics: { budgetedTotal: DEFAULT_DEPTS.reduce((s, d) => s + d.budgetedPositions, 0) },
         forecast: [
           { label: fbShortMonth(1), projectedHeadcount: DEFAULT_EMPS.length + 1, lowerBound95: DEFAULT_EMPS.length, upperBound95: DEFAULT_EMPS.length + 2 },
           { label: fbShortMonth(2), projectedHeadcount: DEFAULT_EMPS.length + 2, lowerBound95: DEFAULT_EMPS.length, upperBound95: DEFAULT_EMPS.length + 4 },
