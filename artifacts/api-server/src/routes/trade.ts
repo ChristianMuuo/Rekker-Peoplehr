@@ -22,6 +22,42 @@ import {
 
 const router: IRouter = Router();
 
+// ─── Access control ──────────────────────────────────────────────────────────
+// Every /trade route requires a signed-in member with a role allowed for the action.
+
+const TRADE_ADMINS: string[] = [PEOPLEOS_ROLES.systemAdmin, PEOPLEOS_ROLES.hrAdmin];
+const SALES: string[] = [...TRADE_ADMINS, PEOPLEOS_ROLES.salesManager];
+const FINANCE: string[] = [...TRADE_ADMINS, PEOPLEOS_ROLES.financeManager];
+const WAREHOUSE: string[] = [...TRADE_ADMINS, PEOPLEOS_ROLES.warehouseSupervisor];
+const TRADE_READERS: string[] = [
+  ...new Set([...SALES, ...FINANCE, ...WAREHOUSE, PEOPLEOS_ROLES.executive, PEOPLEOS_ROLES.auditor]),
+];
+
+function rolesFor(method: string, path: string): string[] {
+  if (method === "GET" || method === "HEAD") return TRADE_READERS;
+  if (/^\/businesses\/[^/]+\/verify\/?$/i.test(path) || /^\/(payments|reconciliations)(\/|$)/i.test(path)) {
+    return FINANCE;
+  }
+  if (/^\/(shipments|procurement)(\/|$)/i.test(path)) return WAREHOUSE;
+  return SALES;
+}
+
+router.use("/trade", async (req: Request, res: Response, next) => {
+  const membership = await ensureMembership(req, res);
+  if (!membership) return;
+  if (!rolesFor(req.method, req.path).includes(membership.role)) {
+    res.status(403).json({
+      error: "Your role does not permit this Rekker Trade action.",
+      code: "TRADE_FORBIDDEN",
+    });
+    return;
+  }
+  next();
+});
+
+const isPositiveInt = (value: unknown): value is number =>
+  typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+
 // ─── Seeded In-Memory Demo Stores for Trade ───────────────────────────────────
 
 export interface DemoTradeProduct {
@@ -610,6 +646,10 @@ export function calculateB2bPricing(input: CalculatePricingInput) {
     else tierDiscountPct = 0;
   }
 
+  if (!input.items.every((item) => isPositiveInt(item?.quantityCartons))) {
+    throw new Error("quantityCartons must be a positive whole number.");
+  }
+
   // Calculate total cartons to evaluate order volume break
   const totalCartons = input.items.reduce((sum, item) => sum + Math.max(item.quantityCartons, 1), 0);
   let volumeDiscountPct = 0;
@@ -866,6 +906,19 @@ router.post("/trade/businesses/:id/verify", async (req: Request, res: Response) 
     return;
   }
 
+  const { creditLimitCents, creditLimitKes, creditTerms, tierDiscountPct } = req.body ?? {};
+  const badAmount = [creditLimitCents, creditLimitKes].some(
+    (v) => v !== undefined && !(typeof v === "number" && Number.isFinite(v) && v >= 0),
+  );
+  const badTerms = creditTerms !== undefined && !["cash", "net_7", "net_14", "net_30", "net_60"].includes(creditTerms);
+  const badDiscount =
+    tierDiscountPct !== undefined &&
+    !(typeof tierDiscountPct === "number" && tierDiscountPct >= 0 && tierDiscountPct <= 30);
+  if (badAmount || badTerms || badDiscount) {
+    res.status(400).json({ error: "Invalid credit limit, credit terms, or tier discount (0-30%)." });
+    return;
+  }
+
   biz.status = decision;
   if (decision === "approved") {
     const creditLimit = typeof req.body?.creditLimitCents === "number" ? req.body.creditLimitCents : (typeof req.body?.creditLimitKes === "number" ? req.body.creditLimitKes * 100 : undefined);
@@ -999,7 +1052,14 @@ router.post("/trade/orders", async (req: Request, res: Response) => {
   }
 
   // Calculate pricing through authoritative engine
-  const pricing = calculateB2bPricing({ businessId, items });
+  let pricing: ReturnType<typeof calculateB2bPricing>;
+  try {
+    pricing = calculateB2bPricing({ businessId, items });
+  } catch (err) {
+    const status = (err as { statusCode?: number }).statusCode ?? 400;
+    res.status(status).json({ error: err instanceof Error ? err.message : "Pricing calculation failed." });
+    return;
+  }
 
   // Reserve stock
   for (const item of items) {
@@ -1120,7 +1180,14 @@ router.post("/trade/quotations", async (req: Request, res: Response) => {
     return;
   }
 
-  const pricing = calculateB2bPricing({ businessId, items });
+  let pricing: ReturnType<typeof calculateB2bPricing>;
+  try {
+    pricing = calculateB2bPricing({ businessId, items });
+  } catch (err) {
+    const status = (err as { statusCode?: number }).statusCode ?? 400;
+    res.status(status).json({ error: err instanceof Error ? err.message : "Pricing calculation failed." });
+    return;
+  }
   const quoteNumber = `QT-2026-${String(DEMO_TRADE_QUOTATIONS.length + 13).padStart(4, "0")}`;
 
   const quote: DemoTradeQuotation = {
@@ -1175,6 +1242,11 @@ router.post("/trade/payments/mpesa", async (req: Request, res: Response) => {
   const membership = await ensureMembership(req, res);
   if (!membership) return;
 
+  if (process.env.NODE_ENV === "production") {
+    res.status(501).json({ error: "Trade M-Pesa collection is not connected yet.", code: "MPESA_NOT_CONFIGURED" });
+    return;
+  }
+
   const invoiceId = req.body?.invoiceId;
   const phoneNumber = req.body?.phoneNumber;
   const amountKes = req.body?.amountKes ?? (typeof req.body?.amountCents === "number" ? Math.round(req.body.amountCents / 100) : undefined);
@@ -1190,7 +1262,12 @@ router.post("/trade/payments/mpesa", async (req: Request, res: Response) => {
     return;
   }
 
-  const amountCents = amountKes * 100;
+  const amountCents = Math.round(Number(amountKes) * 100);
+  if (!isPositiveInt(amountCents)) {
+    res.status(400).json({ error: "Amount must be a positive number." });
+    return;
+  }
+
   const receiptNum = `QA${randomUUID().slice(0, 8).toUpperCase()}`;
   const checkoutId = `ws_CO_${randomUUID().slice(0, 12)}`;
 
@@ -1958,6 +2035,11 @@ router.post("/trade/shipments/dispatch", async (req: Request, res: Response) => 
     return;
   }
 
+  if (["delivered", "cancelled"].includes(order.status)) {
+    res.status(409).json({ error: `Order is already ${order.status}.` });
+    return;
+  }
+
   const wh = DEMO_TRADE_WAREHOUSES.find((w) => w.code === (warehouseCode || "WH-NBO-01")) ?? DEMO_TRADE_WAREHOUSES[0];
 
   order.status = "dispatched";
@@ -2017,6 +2099,11 @@ router.post("/trade/shipments/:id/deliver", async (req: Request, res: Response) 
   const { recipientName, recipientSignatureConfirmed } = req.body ?? {};
   if (!recipientName) {
     res.status(400).json({ error: "recipientName is required for proof of delivery." });
+    return;
+  }
+
+  if (shipment.status === "delivered") {
+    res.status(409).json({ error: "Proof of delivery was already recorded." });
     return;
   }
 
@@ -2103,6 +2190,16 @@ router.post("/trade/procurement/orders", async (req: Request, res: Response) => 
     return;
   }
 
+  if (
+    !items.every(
+      (i: { quantity?: unknown; unitPriceCents?: unknown } | null) =>
+        isPositiveInt(i?.quantity) && (i.unitPriceCents === undefined || isPositiveInt(i.unitPriceCents)),
+    )
+  ) {
+    res.status(400).json({ error: "Each item needs a positive whole quantity and unit price." });
+    return;
+  }
+
   let totalCents = 0;
   const lineItems = items.map((item: any) => {
     const mat = DEMO_TRADE_RAW_MATERIALS.find((m) => m.id === item.materialId || m.code === item.materialId);
@@ -2172,13 +2269,19 @@ router.post("/trade/procurement/orders/:id/receive", async (req: Request, res: R
   const { items } = req.body ?? {};
   // If specific items passed, update them; otherwise receive full order
   if (Array.isArray(items)) {
+    if (!items.every((i: { quantityReceived?: unknown } | null) => isPositiveInt(i?.quantityReceived))) {
+      res.status(400).json({ error: "quantityReceived must be a positive whole number." });
+      return;
+    }
     for (const recItem of items) {
       const line = po.items.find((i) => i.materialId === recItem.materialId);
       if (line) {
-        line.quantityReceived = Math.min(line.quantityOrdered, (line.quantityReceived || 0) + recItem.quantityReceived);
+        const before = line.quantityReceived || 0;
+        line.quantityReceived = Math.min(line.quantityOrdered, before + recItem.quantityReceived);
+        const accepted = line.quantityReceived - before;
         const mat = DEMO_TRADE_RAW_MATERIALS.find((m) => m.id === line.materialId);
         if (mat) {
-          mat.stockOnHand += recItem.quantityReceived;
+          mat.stockOnHand += accepted;
           if (mat.stockOnHand >= mat.reorderLevel) mat.status = "in_stock";
         }
       }
@@ -2313,11 +2416,11 @@ const DEMO_TRADE_INTERACTIONS: DemoTradeInteraction[] = [
   {
     id: "int-001",
     businessId: "biz-001",
-    businessName: "Naivas Supermarkets Limited",
+    businessName: "Rift Valley Retail & Supermarkets Kenya Ltd",
     salesRepId: "rep-001",
     salesRepName: "Samuel Kilonzo",
     interactionType: "site_visit",
-    summary: "Quarterly shelf review at Naivas Headquarters. Discussed expansion of Saffron Milan lotion SKU facings across 40 express stores.",
+    summary: "Quarterly shelf review at Rift Supermarkets head office. Discussed expansion of Saffron Milan lotion SKU facings across 40 express stores.",
     outcome: "positive",
     nextFollowUpDate: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10),
     createdAt: new Date(Date.now() - 2 * 86400000).toISOString(),
@@ -2354,7 +2457,7 @@ const DEMO_TRADE_BANK_RECONS: DemoTradeBankRecon[] = [
     invoiceId: "inv-001",
     invoiceNumber: "INV-2026-0001",
     businessId: "biz-001",
-    businessName: "Naivas Supermarkets Limited",
+    businessName: "Rift Valley Retail & Supermarkets Kenya Ltd",
     paymentMethod: "rtgs_eft",
     bankName: "Stanbic Bank Kenya",
     referenceNumber: "STAN-RTGS-928401",
@@ -2527,6 +2630,11 @@ router.post("/trade/reconciliations", async (req: Request, res: Response) => {
   const existing = DEMO_TRADE_BANK_RECONS.find((r) => r.referenceNumber === referenceNumber);
   if (existing) {
     res.status(409).json({ error: "Reference number already reconciled." });
+    return;
+  }
+
+  if (!isPositiveInt(Number(amountCents))) {
+    res.status(400).json({ error: "amountCents must be a positive whole number." });
     return;
   }
 
