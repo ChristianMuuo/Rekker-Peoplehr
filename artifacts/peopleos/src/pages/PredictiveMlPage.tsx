@@ -8,6 +8,7 @@ import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, AreaChart, Area, CartesianGrid
 } from 'recharts';
 import { apiGet, apiPost } from '../lib/api';
+import { downloadCsv } from '../lib/csv';
 import { useGetAuthContext } from '@workspace/api-client-react';
 
 type MlTaskKey =
@@ -55,6 +56,20 @@ export function PredictiveMlPage() {
     },
   });
 
+  const runAllMutation = useMutation({
+    mutationFn: async () => {
+      const tasks: MlTaskKey[] = ['attrition', 'workforce_forecast', 'sentiment', 'skills_gap', 'payroll_anomalies', 'attendance_anomalies'];
+      const results = await Promise.allSettled(tasks.map((t) => apiPost(`/api/ml/predict/${t}`, {})));
+      const failed = tasks.filter((_, i) => results[i].status === 'rejected');
+      if (failed.length) throw new Error(`Failed: ${failed.join(', ').replace(/_/g, ' ')}`);
+    },
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: ['ml-overview'] });
+      qc.invalidateQueries({ queryKey: ['ml-models'] });
+    },
+  });
+  const mlError = (runPredictionMutation.error || runAllMutation.error || approveModelMutation.error || mlOverview.error) as Error | null;
+
   const activeResult = lastScoredResult?.taskType === selectedModel
     ? lastScoredResult
     : (mlOverview.data?.models?.[selectedModel] ?? null);
@@ -84,6 +99,20 @@ export function PredictiveMlPage() {
         </div>
         <div className="flex items-center gap-2">
           <button
+            onClick={() => runAllMutation.mutate()}
+            disabled={runAllMutation.isPending}
+            className="btn btn-secondary text-xs"
+          >
+            {runAllMutation.isPending ? 'Running all…' : 'Run all models'}
+          </button>
+          <button
+            onClick={() => downloadCsv(`ml-${selectedModel}`, activeResult?.predictions ?? activeResult?.forecast ?? activeResult?.employeeGaps ?? activeResult?.entries ?? activeResult?.anomalies ?? [])}
+            disabled={!(activeResult?.predictions ?? activeResult?.forecast ?? activeResult?.employeeGaps ?? activeResult?.entries ?? activeResult?.anomalies)?.length}
+            className="btn btn-secondary text-xs disabled:opacity-50"
+          >
+            Export CSV
+          </button>
+          <button
             onClick={() => runPredictionMutation.mutate(selectedModel)}
             disabled={runPredictionMutation.isPending}
             className="btn btn-primary text-xs"
@@ -97,6 +126,12 @@ export function PredictiveMlPage() {
           </button>
         </div>
       </div>
+
+      {mlError && (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-900">
+          {mlError.message}
+        </div>
+      )}
 
       {/* Model Governance & Transparency Banner */}
       <div className="flex items-start gap-3 rounded-2xl border border-stone-200 bg-white p-4 text-xs shadow-xs">

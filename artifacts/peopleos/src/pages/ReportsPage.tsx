@@ -16,14 +16,11 @@ import { useGetPeopleOsOverview, useListDepartments, useListEmployees } from '@w
 import { hasPermission, PERMISSIONS } from '@workspace/authz';
 import { useUser } from '@/auth';
 import { apiGet, apiPost } from '../lib/api';
-import {
-  exportWorkforceCensusCsv,
-  exportWorkforceReportExcel,
-  exportWorkforceReportPdf,
-  type ExportExecutionSummary,
-  type ReportExportAudience,
-  type ReportMaskMode,
-  type WorkforceReportExportPayload,
+import type {
+  ExportExecutionSummary,
+  ReportExportAudience,
+  ReportMaskMode,
+  WorkforceReportExportPayload,
 } from '../lib/reportExports';
 import { PeopleAnalyticsAndComplianceSection } from '@/components/phase2/PeopleAnalyticsAndComplianceSection';
 
@@ -246,10 +243,13 @@ export function ReportsPage() {
     };
   };
 
-  const handleRunExport = (format: 'pdf' | 'xlsx' | 'csv') => {
+  const handleRunExport = async (format: 'pdf' | 'xlsx' | 'csv') => {
     setExportError(null);
     try {
       const payload = buildCurrentPayload();
+      // Loaded on demand so the PDF/Excel libraries don't slow the first page view.
+      const { exportWorkforceReportPdf, exportWorkforceReportExcel, exportWorkforceCensusCsv } =
+        await import('../lib/reportExports');
       const summary =
         format === 'pdf'
           ? exportWorkforceReportPdf(payload)
