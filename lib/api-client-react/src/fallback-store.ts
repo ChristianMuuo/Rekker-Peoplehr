@@ -1,3 +1,4 @@
+import tradeSnapshot from './trade-snapshot.json';
 // Fallback store providing immediate enterprise resilience
 // for Rekker PeopleOS when remote PostgreSQL/Express is unavailable (e.g. offline dev, Vercel static deployments)
 
@@ -477,6 +478,8 @@ const FALLBACK_GOVERNED_METRICS = [
   { id: 'brands_labour_cost_allocation_kes', name: 'Rekker Brand-Allocated Total Labour Cost', category: 'Finance', unit: 'kes', minimumGroupSize: 3, requiredPermission: 'brands.read', formulaNote: 'Total gross + employer statutory costs reconciled across Saffron Milan, Bio Saff, Cornells & PetCare.' },
 ] as const;
 
+const PREVIEW_ONLY_MESSAGE = 'This is a read-only preview: nothing was saved. Connect the API server to use this action.';
+
 export function handleFallbackApi(url: string, method: string = 'GET', body?: any): any {
   const queryIndex = url.indexOf('?');
   const searchParams = new URLSearchParams(queryIndex >= 0 ? url.slice(queryIndex + 1) : '');
@@ -492,6 +495,13 @@ export function handleFallbackApi(url: string, method: string = 'GET', body?: an
     return raw;
   })();
   const parsedBody = body && typeof body === 'string' ? (() => { try { return JSON.parse(body); } catch { return {}; } })() : (body || {});
+
+  // Rekker Trade in the static preview: read-only snapshot of the sandbox API.
+  if (path.startsWith('/api/trade/')) {
+    const snapshot = (tradeSnapshot as Record<string, unknown>)[path];
+    if (method === 'GET' && snapshot !== undefined) return snapshot;
+    throw new Error(PREVIEW_ONLY_MESSAGE);
+  }
 
   if (path === '/api/hr-cases') {
     if (method === 'POST') {
@@ -2886,6 +2896,8 @@ const FALLBACK_PAYROLL_RUNS: Array<any> = [
     return inc ?? { ok: true };
   }
 
+  // Never report success for a write that nothing handled.
+  if (method !== 'GET') throw new Error(PREVIEW_ONLY_MESSAGE);
   return { ok: true };
 }
 

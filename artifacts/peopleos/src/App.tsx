@@ -323,7 +323,7 @@ function AppFrame() {
         </div>
       </header>
       {auth.isDemo && <div className="border-b border-[#e9d2aa] bg-[#fbf1dc] px-4 py-1.5 text-center text-[11px] font-semibold text-[#76551d]">
-        Rekker Trade B2B Wholesale Portal · Demo Mode with KRA eTIMS invoices, multi-warehouse dispatch, and supplier procurement.
+        Demo mode · Sample data only. Orders, payments and eTIMS invoices are simulated and nothing reaches real systems.
       </div>}
       <main className="mx-auto max-w-[1600px] px-4 py-6 md:px-8 md:py-8 enter">
         <Suspense fallback={<LoadingScreen label="Loading Rekker Trade" />}>

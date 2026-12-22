@@ -1,0 +1,2097 @@
+{
+ "/api/trade/overview": {
+  "platform": "Rekker Trade",
+  "domain": "trade.rekker.co.ke",
+  "metrics": {
+   "totalGrossRevenueKes": 671779,
+   "totalGrossRevenueCents": 67177920,
+   "totalRevenueCents": 67177920,
+   "totalOrders": 2,
+   "activeOrdersCount": 2,
+   "activeBusinesses": 3,
+   "registeredBusinesses": 4,
+   "pendingApprovals": 1,
+   "totalInvoicedKes": 671779,
+   "outstandingReceivablesKes": 206294,
+   "lowStockProductsCount": 2
+  },
+  "brands": [
+   {
+    "brand": "Saffron Milan",
+    "revenueSharePct": 48,
+    "catalogCount": 2
+   },
+   {
+    "brand": "Bio Saff",
+    "revenueSharePct": 26,
+    "catalogCount": 2
+   },
+   {
+    "brand": "Cornells",
+    "revenueSharePct": 18,
+    "catalogCount": 2
+   },
+   {
+    "brand": "PetCare",
+    "revenueSharePct": 8,
+    "catalogCount": 2
+   }
+  ],
+  "topBrands": [
+   {
+    "brand": "Saffron Milan",
+    "revenueSharePct": 48,
+    "catalogCount": 2
+   },
+   {
+    "brand": "Bio Saff",
+    "revenueSharePct": 26,
+    "catalogCount": 2
+   },
+   {
+    "brand": "Cornells",
+    "revenueSharePct": 18,
+    "catalogCount": 2
+   },
+   {
+    "brand": "PetCare",
+    "revenueSharePct": 8,
+    "catalogCount": 2
+   }
+  ]
+ },
+ "/api/trade/products": {
+  "products": [
+   {
+    "id": "prod-001",
+    "sku": "SAF-GLOW-100ML-CTN",
+    "barcode": "6161100010012",
+    "name": "Saffron Milan Glow Radiance Lotion 100ml",
+    "brand": "Saffron Milan",
+    "category": "Luxury Skincare",
+    "description": "Premium brightening & hydrating body lotion with pure saffron extracts. Master carton containing 24 individual bottles.",
+    "packagingUnit": "carton",
+    "unitsPerCarton": 24,
+    "packsPerCarton": 4,
+    "basePricePerCarton": 720000,
+    "basePricePerCartonKes": 7200,
+    "basePricePerCartonCents": 720000,
+    "pricePerUnitKes": 300,
+    "minOrderQuantityCartons": 2,
+    "stockOnHandCartons": 420,
+    "availableStockCartons": 360,
+    "volumeTiers": [
+     {
+      "minCartons": 10,
+      "discountPercent": 3,
+      "label": "10+ Cartons"
+     },
+     {
+      "minCartons": 50,
+      "discountPercent": 6,
+      "label": "50+ Cartons"
+     },
+     {
+      "minCartons": 100,
+      "discountPercent": 10,
+      "label": "100+ Cartons"
+     }
+    ],
+    "status": "active",
+    "imageUrl": "/assets/products/saffron-lotion.jpg"
+   },
+   {
+    "id": "prod-002",
+    "sku": "SAF-SERUM-30ML-CTN",
+    "barcode": "6161100010029",
+    "name": "Saffron Milan 24K Gold Youth Elixir Serum 30ml",
+    "brand": "Saffron Milan",
+    "category": "Luxury Skincare",
+    "description": "Advanced anti-aging serum infused with 24K gold flakes and saffron oil. Packed 36 dropper bottles per carton.",
+    "packagingUnit": "carton",
+    "unitsPerCarton": 36,
+    "packsPerCarton": 6,
+    "basePricePerCarton": 1260000,
+    "basePricePerCartonKes": 12600,
+    "basePricePerCartonCents": 1260000,
+    "pricePerUnitKes": 350,
+    "minOrderQuantityCartons": 1,
+    "stockOnHandCartons": 280,
+    "availableStockCartons": 255,
+    "volumeTiers": [
+     {
+      "minCartons": 10,
+      "discountPercent": 3,
+      "label": "10+ Cartons"
+     },
+     {
+      "minCartons": 50,
+      "discountPercent": 6,
+      "label": "50+ Cartons"
+     },
+     {
+      "minCartons": 100,
+      "discountPercent": 10,
+      "label": "100+ Cartons"
+     }
+    ],
+    "status": "active",
+    "imageUrl": "/assets/products/saffron-serum.jpg"
+   },
+   {
+    "id": "prod-003",
+    "sku": "BIO-SOAP-150G-CTN",
+    "barcode": "6161100020011",
+    "name": "Bio Saff Herbal Antiseptic Medicated Soap 150g",
+    "brand": "Bio Saff",
+    "category": "Personal Hygiene",
+    "description": "Natural antiseptic botanical cleansing bar. Fast-moving FMCG essential. Packed 48 bars per master carton.",
+    "packagingUnit": "carton",
+    "unitsPerCarton": 48,
+    "packsPerCarton": 8,
+    "basePricePerCarton": 480000,
+    "basePricePerCartonKes": 4800,
+    "basePricePerCartonCents": 480000,
+    "pricePerUnitKes": 100,
+    "minOrderQuantityCartons": 5,
+    "stockOnHandCartons": 1250,
+    "availableStockCartons": 1070,
+    "volumeTiers": [
+     {
+      "minCartons": 10,
+      "discountPercent": 3,
+      "label": "10+ Cartons"
+     },
+     {
+      "minCartons": 50,
+      "discountPercent": 6,
+      "label": "50+ Cartons"
+     },
+     {
+      "minCartons": 100,
+      "discountPercent": 10,
+      "label": "100+ Cartons"
+     }
+    ],
+    "status": "active",
+    "imageUrl": "/assets/products/biosaff-soap.jpg"
+   },
+   {
+    "id": "prod-004",
+    "sku": "BIO-NEEM-CLEAN-200ML",
+    "barcode": "6161100020028",
+    "name": "Bio Saff Organic Neem Clarifying Face Wash 200ml",
+    "brand": "Bio Saff",
+    "category": "Personal Hygiene",
+    "description": "Gentle organic neem purifying facial cleanser for daily hygiene. 24 tubes per carton.",
+    "packagingUnit": "carton",
+    "unitsPerCarton": 24,
+    "packsPerCarton": 4,
+    "basePricePerCarton": 540000,
+    "basePricePerCartonKes": 5400,
+    "basePricePerCartonCents": 540000,
+    "pricePerUnitKes": 225,
+    "minOrderQuantityCartons": 2,
+    "stockOnHandCartons": 310,
+    "availableStockCartons": 280,
+    "volumeTiers": [
+     {
+      "minCartons": 10,
+      "discountPercent": 3,
+      "label": "10+ Cartons"
+     },
+     {
+      "minCartons": 50,
+      "discountPercent": 6,
+      "label": "50+ Cartons"
+     },
+     {
+      "minCartons": 100,
+      "discountPercent": 10,
+      "label": "100+ Cartons"
+     }
+    ],
+    "status": "active",
+    "imageUrl": "/assets/products/biosaff-wash.jpg"
+   },
+   {
+    "id": "prod-005",
+    "sku": "COR-POM-120G-CTN",
+    "barcode": "6161100030010",
+    "name": "Cornells Professional High-Hold Styling Pomade 120g",
+    "brand": "Cornells",
+    "category": "Men's Grooming",
+    "description": "Water-based high-sheen styling pomade for barbershops and retail salons. Packed 36 tins per carton.",
+    "packagingUnit": "carton",
+    "unitsPerCarton": 36,
+    "packsPerCarton": 6,
+    "basePricePerCarton": 792000,
+    "basePricePerCartonKes": 7920,
+    "basePricePerCartonCents": 792000,
+    "pricePerUnitKes": 220,
+    "minOrderQuantityCartons": 2,
+    "stockOnHandCartons": 185,
+    "availableStockCartons": 170,
+    "volumeTiers": [
+     {
+      "minCartons": 10,
+      "discountPercent": 3,
+      "label": "10+ Cartons"
+     },
+     {
+      "minCartons": 50,
+      "discountPercent": 6,
+      "label": "50+ Cartons"
+     },
+     {
+      "minCartons": 100,
+      "discountPercent": 10,
+      "label": "100+ Cartons"
+     }
+    ],
+    "status": "active",
+    "imageUrl": "/assets/products/cornells-pomade.jpg"
+   },
+   {
+    "id": "prod-006",
+    "sku": "COR-BEARD-50ML-CTN",
+    "barcode": "6161100030027",
+    "name": "Cornells Cedarwood & Argan Beard Conditioning Oil 50ml",
+    "brand": "Cornells",
+    "category": "Men's Grooming",
+    "description": "Nourishing beard softening elixir with cedarwood essential oils. 24 amber dropper bottles per carton.",
+    "packagingUnit": "carton",
+    "unitsPerCarton": 24,
+    "packsPerCarton": 4,
+    "basePricePerCarton": 624000,
+    "basePricePerCartonKes": 6240,
+    "basePricePerCartonCents": 624000,
+    "pricePerUnitKes": 260,
+    "minOrderQuantityCartons": 1,
+    "stockOnHandCartons": 95,
+    "availableStockCartons": 85,
+    "volumeTiers": [
+     {
+      "minCartons": 10,
+      "discountPercent": 3,
+      "label": "10+ Cartons"
+     },
+     {
+      "minCartons": 50,
+      "discountPercent": 6,
+      "label": "50+ Cartons"
+     },
+     {
+      "minCartons": 100,
+      "discountPercent": 10,
+      "label": "100+ Cartons"
+     }
+    ],
+    "status": "low_stock",
+    "imageUrl": "/assets/products/cornells-oil.jpg"
+   },
+   {
+    "id": "prod-007",
+    "sku": "PET-SHAMP-500ML-CTN",
+    "barcode": "6161100040019",
+    "name": "PetCare Medicated Flea & Tick Veterinary Shampoo 500ml",
+    "brand": "PetCare",
+    "category": "Veterinary Care",
+    "description": "Clinical grade pyrethrum & aloe pet shampoo for dogs and cats. Master carton of 16 pump bottles.",
+    "packagingUnit": "carton",
+    "unitsPerCarton": 16,
+    "packsPerCarton": 4,
+    "basePricePerCarton": 560000,
+    "basePricePerCartonKes": 5600,
+    "basePricePerCartonCents": 560000,
+    "pricePerUnitKes": 350,
+    "minOrderQuantityCartons": 2,
+    "stockOnHandCartons": 230,
+    "availableStockCartons": 210,
+    "volumeTiers": [
+     {
+      "minCartons": 10,
+      "discountPercent": 3,
+      "label": "10+ Cartons"
+     },
+     {
+      "minCartons": 50,
+      "discountPercent": 6,
+      "label": "50+ Cartons"
+     },
+     {
+      "minCartons": 100,
+      "discountPercent": 10,
+      "label": "100+ Cartons"
+     }
+    ],
+    "status": "active",
+    "imageUrl": "/assets/products/petcare-shampoo.jpg"
+   },
+   {
+    "id": "prod-008",
+    "sku": "PET-ODOR-SPRAY-250ML",
+    "barcode": "6161100040026",
+    "name": "PetCare Enzymatic Kennel & Coat Deodorizing Spray 250ml",
+    "brand": "PetCare",
+    "category": "Veterinary Care",
+    "description": "Enzyme-powered bio-spray neutralizer for pet areas and coat freshness. 24 trigger bottles per carton.",
+    "packagingUnit": "carton",
+    "unitsPerCarton": 24,
+    "packsPerCarton": 4,
+    "basePricePerCarton": 480000,
+    "basePricePerCartonKes": 4800,
+    "basePricePerCartonCents": 480000,
+    "pricePerUnitKes": 200,
+    "minOrderQuantityCartons": 2,
+    "stockOnHandCartons": 15,
+    "availableStockCartons": 5,
+    "volumeTiers": [
+     {
+      "minCartons": 10,
+      "discountPercent": 3,
+      "label": "10+ Cartons"
+     },
+     {
+      "minCartons": 50,
+      "discountPercent": 6,
+      "label": "50+ Cartons"
+     },
+     {
+      "minCartons": 100,
+      "discountPercent": 10,
+      "label": "100+ Cartons"
+     }
+    ],
+    "status": "low_stock",
+    "imageUrl": "/assets/products/petcare-spray.jpg"
+   }
+  ],
+  "count": 8,
+  "items": [
+   {
+    "id": "prod-001",
+    "sku": "SAF-GLOW-100ML-CTN",
+    "barcode": "6161100010012",
+    "name": "Saffron Milan Glow Radiance Lotion 100ml",
+    "brand": "Saffron Milan",
+    "category": "Luxury Skincare",
+    "description": "Premium brightening & hydrating body lotion with pure saffron extracts. Master carton containing 24 individual bottles.",
+    "packagingUnit": "carton",
+    "unitsPerCarton": 24,
+    "packsPerCarton": 4,
+    "basePricePerCarton": 720000,
+    "basePricePerCartonKes": 7200,
+    "basePricePerCartonCents": 720000,
+    "pricePerUnitKes": 300,
+    "minOrderQuantityCartons": 2,
+    "stockOnHandCartons": 420,
+    "availableStockCartons": 360,
+    "volumeTiers": [
+     {
+      "minCartons": 10,
+      "discountPercent": 3,
+      "label": "10+ Cartons"
+     },
+     {
+      "minCartons": 50,
+      "discountPercent": 6,
+      "label": "50+ Cartons"
+     },
+     {
+      "minCartons": 100,
+      "discountPercent": 10,
+      "label": "100+ Cartons"
+     }
+    ],
+    "status": "active",
+    "imageUrl": "/assets/products/saffron-lotion.jpg"
+   },
+   {
+    "id": "prod-002",
+    "sku": "SAF-SERUM-30ML-CTN",
+    "barcode": "6161100010029",
+    "name": "Saffron Milan 24K Gold Youth Elixir Serum 30ml",
+    "brand": "Saffron Milan",
+    "category": "Luxury Skincare",
+    "description": "Advanced anti-aging serum infused with 24K gold flakes and saffron oil. Packed 36 dropper bottles per carton.",
+    "packagingUnit": "carton",
+    "unitsPerCarton": 36,
+    "packsPerCarton": 6,
+    "basePricePerCarton": 1260000,
+    "basePricePerCartonKes": 12600,
+    "basePricePerCartonCents": 1260000,
+    "pricePerUnitKes": 350,
+    "minOrderQuantityCartons": 1,
+    "stockOnHandCartons": 280,
+    "availableStockCartons": 255,
+    "volumeTiers": [
+     {
+      "minCartons": 10,
+      "discountPercent": 3,
+      "label": "10+ Cartons"
+     },
+     {
+      "minCartons": 50,
+      "discountPercent": 6,
+      "label": "50+ Cartons"
+     },
+     {
+      "minCartons": 100,
+      "discountPercent": 10,
+      "label": "100+ Cartons"
+     }
+    ],
+    "status": "active",
+    "imageUrl": "/assets/products/saffron-serum.jpg"
+   },
+   {
+    "id": "prod-003",
+    "sku": "BIO-SOAP-150G-CTN",
+    "barcode": "6161100020011",
+    "name": "Bio Saff Herbal Antiseptic Medicated Soap 150g",
+    "brand": "Bio Saff",
+    "category": "Personal Hygiene",
+    "description": "Natural antiseptic botanical cleansing bar. Fast-moving FMCG essential. Packed 48 bars per master carton.",
+    "packagingUnit": "carton",
+    "unitsPerCarton": 48,
+    "packsPerCarton": 8,
+    "basePricePerCarton": 480000,
+    "basePricePerCartonKes": 4800,
+    "basePricePerCartonCents": 480000,
+    "pricePerUnitKes": 100,
+    "minOrderQuantityCartons": 5,
+    "stockOnHandCartons": 1250,
+    "availableStockCartons": 1070,
+    "volumeTiers": [
+     {
+      "minCartons": 10,
+      "discountPercent": 3,
+      "label": "10+ Cartons"
+     },
+     {
+      "minCartons": 50,
+      "discountPercent": 6,
+      "label": "50+ Cartons"
+     },
+     {
+      "minCartons": 100,
+      "discountPercent": 10,
+      "label": "100+ Cartons"
+     }
+    ],
+    "status": "active",
+    "imageUrl": "/assets/products/biosaff-soap.jpg"
+   },
+   {
+    "id": "prod-004",
+    "sku": "BIO-NEEM-CLEAN-200ML",
+    "barcode": "6161100020028",
+    "name": "Bio Saff Organic Neem Clarifying Face Wash 200ml",
+    "brand": "Bio Saff",
+    "category": "Personal Hygiene",
+    "description": "Gentle organic neem purifying facial cleanser for daily hygiene. 24 tubes per carton.",
+    "packagingUnit": "carton",
+    "unitsPerCarton": 24,
+    "packsPerCarton": 4,
+    "basePricePerCarton": 540000,
+    "basePricePerCartonKes": 5400,
+    "basePricePerCartonCents": 540000,
+    "pricePerUnitKes": 225,
+    "minOrderQuantityCartons": 2,
+    "stockOnHandCartons": 310,
+    "availableStockCartons": 280,
+    "volumeTiers": [
+     {
+      "minCartons": 10,
+      "discountPercent": 3,
+      "label": "10+ Cartons"
+     },
+     {
+      "minCartons": 50,
+      "discountPercent": 6,
+      "label": "50+ Cartons"
+     },
+     {
+      "minCartons": 100,
+      "discountPercent": 10,
+      "label": "100+ Cartons"
+     }
+    ],
+    "status": "active",
+    "imageUrl": "/assets/products/biosaff-wash.jpg"
+   },
+   {
+    "id": "prod-005",
+    "sku": "COR-POM-120G-CTN",
+    "barcode": "6161100030010",
+    "name": "Cornells Professional High-Hold Styling Pomade 120g",
+    "brand": "Cornells",
+    "category": "Men's Grooming",
+    "description": "Water-based high-sheen styling pomade for barbershops and retail salons. Packed 36 tins per carton.",
+    "packagingUnit": "carton",
+    "unitsPerCarton": 36,
+    "packsPerCarton": 6,
+    "basePricePerCarton": 792000,
+    "basePricePerCartonKes": 7920,
+    "basePricePerCartonCents": 792000,
+    "pricePerUnitKes": 220,
+    "minOrderQuantityCartons": 2,
+    "stockOnHandCartons": 185,
+    "availableStockCartons": 170,
+    "volumeTiers": [
+     {
+      "minCartons": 10,
+      "discountPercent": 3,
+      "label": "10+ Cartons"
+     },
+     {
+      "minCartons": 50,
+      "discountPercent": 6,
+      "label": "50+ Cartons"
+     },
+     {
+      "minCartons": 100,
+      "discountPercent": 10,
+      "label": "100+ Cartons"
+     }
+    ],
+    "status": "active",
+    "imageUrl": "/assets/products/cornells-pomade.jpg"
+   },
+   {
+    "id": "prod-006",
+    "sku": "COR-BEARD-50ML-CTN",
+    "barcode": "6161100030027",
+    "name": "Cornells Cedarwood & Argan Beard Conditioning Oil 50ml",
+    "brand": "Cornells",
+    "category": "Men's Grooming",
+    "description": "Nourishing beard softening elixir with cedarwood essential oils. 24 amber dropper bottles per carton.",
+    "packagingUnit": "carton",
+    "unitsPerCarton": 24,
+    "packsPerCarton": 4,
+    "basePricePerCarton": 624000,
+    "basePricePerCartonKes": 6240,
+    "basePricePerCartonCents": 624000,
+    "pricePerUnitKes": 260,
+    "minOrderQuantityCartons": 1,
+    "stockOnHandCartons": 95,
+    "availableStockCartons": 85,
+    "volumeTiers": [
+     {
+      "minCartons": 10,
+      "discountPercent": 3,
+      "label": "10+ Cartons"
+     },
+     {
+      "minCartons": 50,
+      "discountPercent": 6,
+      "label": "50+ Cartons"
+     },
+     {
+      "minCartons": 100,
+      "discountPercent": 10,
+      "label": "100+ Cartons"
+     }
+    ],
+    "status": "low_stock",
+    "imageUrl": "/assets/products/cornells-oil.jpg"
+   },
+   {
+    "id": "prod-007",
+    "sku": "PET-SHAMP-500ML-CTN",
+    "barcode": "6161100040019",
+    "name": "PetCare Medicated Flea & Tick Veterinary Shampoo 500ml",
+    "brand": "PetCare",
+    "category": "Veterinary Care",
+    "description": "Clinical grade pyrethrum & aloe pet shampoo for dogs and cats. Master carton of 16 pump bottles.",
+    "packagingUnit": "carton",
+    "unitsPerCarton": 16,
+    "packsPerCarton": 4,
+    "basePricePerCarton": 560000,
+    "basePricePerCartonKes": 5600,
+    "basePricePerCartonCents": 560000,
+    "pricePerUnitKes": 350,
+    "minOrderQuantityCartons": 2,
+    "stockOnHandCartons": 230,
+    "availableStockCartons": 210,
+    "volumeTiers": [
+     {
+      "minCartons": 10,
+      "discountPercent": 3,
+      "label": "10+ Cartons"
+     },
+     {
+      "minCartons": 50,
+      "discountPercent": 6,
+      "label": "50+ Cartons"
+     },
+     {
+      "minCartons": 100,
+      "discountPercent": 10,
+      "label": "100+ Cartons"
+     }
+    ],
+    "status": "active",
+    "imageUrl": "/assets/products/petcare-shampoo.jpg"
+   },
+   {
+    "id": "prod-008",
+    "sku": "PET-ODOR-SPRAY-250ML",
+    "barcode": "6161100040026",
+    "name": "PetCare Enzymatic Kennel & Coat Deodorizing Spray 250ml",
+    "brand": "PetCare",
+    "category": "Veterinary Care",
+    "description": "Enzyme-powered bio-spray neutralizer for pet areas and coat freshness. 24 trigger bottles per carton.",
+    "packagingUnit": "carton",
+    "unitsPerCarton": 24,
+    "packsPerCarton": 4,
+    "basePricePerCarton": 480000,
+    "basePricePerCartonKes": 4800,
+    "basePricePerCartonCents": 480000,
+    "pricePerUnitKes": 200,
+    "minOrderQuantityCartons": 2,
+    "stockOnHandCartons": 15,
+    "availableStockCartons": 5,
+    "volumeTiers": [
+     {
+      "minCartons": 10,
+      "discountPercent": 3,
+      "label": "10+ Cartons"
+     },
+     {
+      "minCartons": 50,
+      "discountPercent": 6,
+      "label": "50+ Cartons"
+     },
+     {
+      "minCartons": 100,
+      "discountPercent": 10,
+      "label": "100+ Cartons"
+     }
+    ],
+    "status": "low_stock",
+    "imageUrl": "/assets/products/petcare-spray.jpg"
+   }
+  ],
+  "total": 8
+ },
+ "/api/trade/warehouses": {
+  "warehouses": [
+   {
+    "id": "wh-001",
+    "code": "WH-NBO-01",
+    "name": "Baba Dogo Central Plant & Logistics Hub",
+    "county": "Nairobi",
+    "physicalAddress": "Plot 48, Baba Dogo Road, Ruaraka Industrial Zone, Nairobi",
+    "capacityCartons": 25000,
+    "currentStockCartons": 18450,
+    "managerName": "Kiprono Bett",
+    "contactPhone": "+254 700 000 000",
+    "isActive": true
+   },
+   {
+    "id": "wh-002",
+    "code": "WH-MSA-01",
+    "name": "Mombasa Coastal Distribution Depot",
+    "county": "Mombasa",
+    "physicalAddress": "Miritini Logistics Park, Off Airport Road, Mombasa",
+    "capacityCartons": 12000,
+    "currentStockCartons": 7800,
+    "managerName": "Fatuma Bakari",
+    "contactPhone": "+254 700 000 000",
+    "isActive": true
+   },
+   {
+    "id": "wh-003",
+    "code": "WH-KSM-01",
+    "name": "Kisumu Lake Region Logistics Hub",
+    "county": "Kisumu",
+    "physicalAddress": "Obunga Industrial Avenue, Kisumu",
+    "capacityCartons": 10000,
+    "currentStockCartons": 5200,
+    "managerName": "Otieno Odhiambo",
+    "contactPhone": "+254 700 000 000",
+    "isActive": true
+   },
+   {
+    "id": "wh-004",
+    "code": "WH-NKR-01",
+    "name": "Nakuru Rift Valley Depot",
+    "county": "Nakuru",
+    "physicalAddress": "Nakuru Light Industrial Area, George Morara Rd, Nakuru",
+    "capacityCartons": 8000,
+    "currentStockCartons": 4100,
+    "managerName": "Wanjohi Mwangi",
+    "contactPhone": "+254 700 000 000",
+    "isActive": true
+   }
+  ],
+  "total": 4,
+  "totalCapacityCartons": 55000,
+  "currentStockCartons": 35550
+ },
+ "/api/trade/shipments": {
+  "shipments": [
+   {
+    "id": "shp-001",
+    "shipmentNumber": "SHP-2026-0041",
+    "orderId": "ord-001",
+    "orderNumber": "ORD-2026-0301",
+    "businessName": "Nairobi Mega Retail Distributors Limited",
+    "warehouseCode": "WH-NBO-01",
+    "warehouseName": "Baba Dogo Central Plant & Logistics Hub",
+    "status": "dispatched",
+    "assignedDriverName": "Juma Omondi",
+    "vehicleRegistration": "KDF 492B (Isuzu FRR 10-Tonne Box Truck)",
+    "dispatchedAt": "2026-03-02T11:00:00Z",
+    "deliveredAt": null,
+    "recipientName": null,
+    "deliveryNotes": "Call receiving supervisor 30 minutes prior to gate arrival.",
+    "totalCartons": 60
+   },
+   {
+    "id": "shp-002",
+    "shipmentNumber": "SHP-2026-0042",
+    "orderId": "ord-002",
+    "orderNumber": "ORD-2026-0302",
+    "businessName": "Rift Valley Retail & Supermarkets Kenya Ltd",
+    "warehouseCode": "WH-NKR-01",
+    "warehouseName": "Nakuru Rift Valley Depot",
+    "status": "delivered",
+    "assignedDriverName": "Peter Kariuki",
+    "vehicleRegistration": "KDG 118C (Isuzu NPR 5-Tonne Cargo Van)",
+    "dispatchedAt": "2026-03-04T15:00:00Z",
+    "deliveredAt": "2026-03-04T18:30:00Z",
+    "recipientName": "Simon Koech (Receiving Manager)",
+    "deliveryNotes": "Confirmed 30 cartons delivered in tamper-evident sealed packaging.",
+    "totalCartons": 30
+   }
+  ],
+  "total": 2
+ },
+ "/api/trade/procurement/suppliers": {
+  "suppliers": [
+   {
+    "id": "sup-001",
+    "code": "SUP-GLS-01",
+    "name": "East African Glass Mills Ltd",
+    "category": "packaging_glass",
+    "kraPin": "P000000000X",
+    "primaryContact": "Kamau Njoroge",
+    "phone": "+254 700 000 000",
+    "email": "commercial@example.invalid",
+    "physicalLocation": "Nairobi Industrial Area, Off Enterprise Road",
+    "paymentTerms": "net_30",
+    "status": "approved"
+   },
+   {
+    "id": "sup-002",
+    "code": "SUP-PLAS-01",
+    "name": "Premier Plastics Kenya Ltd",
+    "category": "packaging_plastic",
+    "kraPin": "P000000000X",
+    "primaryContact": "Dipak Patel",
+    "phone": "+254 700 000 000",
+    "email": "orders@example.invalid",
+    "physicalLocation": "Athi River Export Processing Zone, Machakos",
+    "paymentTerms": "net_30",
+    "status": "approved"
+   },
+   {
+    "id": "sup-003",
+    "code": "SUP-BOT-01",
+    "name": "Nzoia Botanicals & Fragrances Ltd",
+    "category": "raw_botanicals_oils",
+    "kraPin": "P000000000X",
+    "primaryContact": "Mercy Chebet",
+    "phone": "+254 700 000 000",
+    "email": "supply@example.invalid",
+    "physicalLocation": "Kipkenyo Industrial Estate, Eldoret",
+    "paymentTerms": "net_14",
+    "status": "approved"
+   },
+   {
+    "id": "sup-004",
+    "code": "SUP-PKG-01",
+    "name": "Kenya Carton & Packaging Converters Ltd",
+    "category": "packaging_corrugated",
+    "kraPin": "P000000000X",
+    "primaryContact": "Brian Omondi",
+    "phone": "+254 700 000 000",
+    "email": "sales@example.invalid",
+    "physicalLocation": "Thika Industrial Zone, Garissa Highway, Thika",
+    "paymentTerms": "net_45",
+    "status": "approved"
+   }
+  ],
+  "total": 4
+ },
+ "/api/trade/procurement/materials": {
+  "materials": [
+   {
+    "id": "rm-001",
+    "code": "RM-GLS-100ML",
+    "name": "100ml Cylindrical Amber Glass Bottle (Saffron Milan)",
+    "category": "bottles",
+    "unitOfMeasure": "piece",
+    "stockOnHand": 45000,
+    "reorderLevel": 10000,
+    "unitCostCents": 3500,
+    "preferredSupplierId": "sup-001",
+    "preferredSupplierName": "East African Glass Mills Ltd",
+    "compatibleBrand": "Saffron Milan",
+    "status": "in_stock"
+   },
+   {
+    "id": "rm-002",
+    "code": "RM-PUMP-GOLD",
+    "name": "24mm Gold Fine Mist Atomizer Spray Pump & Collar",
+    "category": "caps_pumps",
+    "unitOfMeasure": "piece",
+    "stockOnHand": 38000,
+    "reorderLevel": 8000,
+    "unitCostCents": 1800,
+    "preferredSupplierId": "sup-002",
+    "preferredSupplierName": "Premier Plastics Kenya Ltd",
+    "compatibleBrand": "Saffron Milan",
+    "status": "in_stock"
+   },
+   {
+    "id": "rm-003",
+    "code": "RM-OIL-TEATREE",
+    "name": "Pure Kenyan Tea Tree Essential Oil (Melaleuca Alternifolia)",
+    "category": "essential_oils",
+    "unitOfMeasure": "litre",
+    "stockOnHand": 420,
+    "reorderLevel": 80,
+    "unitCostCents": 280000,
+    "preferredSupplierId": "sup-003",
+    "preferredSupplierName": "Nzoia Botanicals & Fragrances Ltd",
+    "compatibleBrand": "Bio Saff",
+    "status": "in_stock"
+   },
+   {
+    "id": "rm-004",
+    "code": "RM-BOX-24PACK",
+    "name": "Master Shipping Carton Corrugated Box (24-pack Double Wall)",
+    "category": "cartons_boxes",
+    "unitOfMeasure": "bundle",
+    "stockOnHand": 3200,
+    "reorderLevel": 500,
+    "unitCostCents": 8500,
+    "preferredSupplierId": "sup-004",
+    "preferredSupplierName": "Kenya Carton & Packaging Converters Ltd",
+    "compatibleBrand": "All",
+    "status": "in_stock"
+   },
+   {
+    "id": "rm-005",
+    "code": "RM-OIL-ARGAN",
+    "name": "Virgin Cold-Pressed Argan Kernel Oil (Cornells Series)",
+    "category": "essential_oils",
+    "unitOfMeasure": "litre",
+    "stockOnHand": 48,
+    "reorderLevel": 60,
+    "unitCostCents": 420000,
+    "preferredSupplierId": "sup-003",
+    "preferredSupplierName": "Nzoia Botanicals & Fragrances Ltd",
+    "compatibleBrand": "Cornells",
+    "status": "low_stock"
+   }
+  ],
+  "total": 5,
+  "lowStockCount": 1
+ },
+ "/api/trade/procurement/orders": {
+  "purchaseOrders": [
+   {
+    "id": "po-sup-001",
+    "poNumber": "PO-SUP-2026-0011",
+    "supplierId": "sup-001",
+    "supplierName": "East African Glass Mills Ltd",
+    "warehouseCode": "WH-NBO-01",
+    "status": "received",
+    "totalCents": 175000000,
+    "currency": "KES",
+    "expectedDeliveryDate": "2026-03-01",
+    "deliveryNotes": "Batch inspection passed with certificate of analysis.",
+    "items": [
+     {
+      "materialId": "rm-001",
+      "code": "RM-GLS-100ML",
+      "materialName": "100ml Cylindrical Amber Glass Bottle (Saffron Milan)",
+      "quantityOrdered": 50000,
+      "quantityReceived": 50000,
+      "unitPriceCents": 3500,
+      "totalCents": 175000000
+     }
+    ],
+    "createdAt": "2026-02-20T10:00:00Z"
+   },
+   {
+    "id": "po-sup-002",
+    "poNumber": "PO-SUP-2026-0012",
+    "supplierId": "sup-003",
+    "supplierName": "Nzoia Botanicals & Fragrances Ltd",
+    "warehouseCode": "WH-NBO-01",
+    "status": "issued",
+    "totalCents": 84000000,
+    "currency": "KES",
+    "expectedDeliveryDate": "2026-03-25",
+    "deliveryNotes": "Expedited replenishment order for Argan & Tea Tree botanical oils.",
+    "items": [
+     {
+      "materialId": "rm-005",
+      "code": "RM-OIL-ARGAN",
+      "materialName": "Virgin Cold-Pressed Argan Kernel Oil (Cornells Series)",
+      "quantityOrdered": 200,
+      "quantityReceived": 0,
+      "unitPriceCents": 420000,
+      "totalCents": 84000000
+     }
+    ],
+    "createdAt": "2026-03-05T09:30:00Z"
+   }
+  ],
+  "total": 2
+ },
+ "/api/trade/quotations": {
+  "items": [
+   {
+    "id": "qt-001",
+    "quotationNumber": "QT-2026-0012",
+    "businessId": "biz-003",
+    "businessName": "Coastline Logistics & Wholesale Suppliers Ltd",
+    "requestedByUserId": "user_salim_01",
+    "assignedSalesRepUserId": "user_demo_admin_01",
+    "status": "negotiating",
+    "subtotalCents": 144000000,
+    "discountCents": 25920000,
+    "totalCents": 118080000,
+    "validUntil": "2026-03-31",
+    "customerNotes": "Requesting distributor volume rebate for annual Ramadan coast promotion.",
+    "internalMarginPct": 24,
+    "items": [
+     {
+      "productId": "prod-001",
+      "productName": "Saffron Milan Glow Radiance Lotion 100ml",
+      "quantity": 200,
+      "unitPriceCents": 720000,
+      "totalCents": 144000000
+     }
+    ],
+    "createdAt": "2026-03-03T09:00:00Z"
+   }
+  ],
+  "total": 1
+ },
+ "/api/trade/reconciliations": {
+  "count": 2,
+  "reconciliations": [
+   {
+    "id": "recon-001",
+    "invoiceId": "inv-001",
+    "invoiceNumber": "INV-2026-0001",
+    "businessId": "biz-001",
+    "businessName": "Rift Valley Retail & Supermarkets Kenya Ltd",
+    "paymentMethod": "rtgs_eft",
+    "bankName": "Stanbic Bank Kenya",
+    "referenceNumber": "STAN-RTGS-928401",
+    "amountCents": 44342400,
+    "status": "verified",
+    "verifiedBy": "Finance Treasury Specialist",
+    "reconciledAt": "2026-12-19T09:53:51.354Z"
+   },
+   {
+    "id": "recon-002",
+    "invoiceId": "inv-002",
+    "invoiceNumber": "INV-2026-0002",
+    "businessId": "biz-002",
+    "businessName": "Coast Wholesalers & Distributors",
+    "paymentMethod": "mpesa_paybill",
+    "bankName": "Safaricom Daraja B2B Paybill 522522",
+    "referenceNumber": "MP-PB-29402910A",
+    "amountCents": 35000000,
+    "status": "verified",
+    "verifiedBy": "Automated Daraja Webhook Reconciliation",
+    "reconciledAt": "2026-12-21T09:53:51.354Z"
+   }
+  ]
+ },
+ "/api/trade/crm/sales-reps": {
+  "count": 4,
+  "salesReps": [
+   {
+    "id": "rep-001",
+    "code": "SR-NBO-01",
+    "name": "Samuel Kilonzo",
+    "email": "s.kilonzo@example.invalid",
+    "phone": "+254 700 000 000",
+    "assignedTerritory": "Nairobi County - Supermarkets & Tier 1 Wholesalers",
+    "monthlyTargetCents": 800000000,
+    "actualSalesCents": 645000000,
+    "commissionRatePct": 2,
+    "active": true
+   },
+   {
+    "id": "rep-002",
+    "code": "SR-MSA-01",
+    "name": "Fatuma Bakari",
+    "email": "f.bakari@example.invalid",
+    "phone": "+254 700 000 000",
+    "assignedTerritory": "Coast & Mombasa Wholesale Distribution Hub",
+    "monthlyTargetCents": 500000000,
+    "actualSalesCents": 412000000,
+    "commissionRatePct": 2,
+    "active": true
+   },
+   {
+    "id": "rep-003",
+    "code": "SR-WST-01",
+    "name": "Collins Otieno",
+    "email": "c.otieno@example.invalid",
+    "phone": "+254 700 000 000",
+    "assignedTerritory": "Western & Lake Victoria Basin (Kisumu, Kakamega, Bungoma)",
+    "monthlyTargetCents": 450000000,
+    "actualSalesCents": 388000000,
+    "commissionRatePct": 2,
+    "active": true
+   },
+   {
+    "id": "rep-004",
+    "code": "SR-RFT-01",
+    "name": "Mercy Chebet",
+    "email": "m.chebet@example.invalid",
+    "phone": "+254 700 000 000",
+    "assignedTerritory": "Rift Valley & Central Highlands (Nakuru, Eldoret, Nyeri)",
+    "monthlyTargetCents": 400000000,
+    "actualSalesCents": 350000000,
+    "commissionRatePct": 2,
+    "active": true
+   }
+  ]
+ },
+ "/api/trade/crm/interactions": {
+  "count": 3,
+  "interactions": [
+   {
+    "id": "int-001",
+    "businessId": "biz-001",
+    "businessName": "Rift Valley Retail & Supermarkets Kenya Ltd",
+    "salesRepId": "rep-001",
+    "salesRepName": "Samuel Kilonzo",
+    "interactionType": "site_visit",
+    "summary": "Quarterly shelf review at Rift Supermarkets head office. Discussed expansion of Saffron Milan lotion SKU facings across 40 express stores.",
+    "outcome": "positive",
+    "nextFollowUpDate": "2026-12-29",
+    "createdAt": "2026-12-20T09:53:51.354Z"
+   },
+   {
+    "id": "int-002",
+    "businessId": "biz-002",
+    "businessName": "Coast Wholesalers & Distributors",
+    "salesRepId": "rep-002",
+    "salesRepName": "Fatuma Bakari",
+    "interactionType": "pricing_review",
+    "summary": "Presented 50+ carton volume tier discount schedule for Bio Saff Antiseptic 500ml ahead of school opening season.",
+    "outcome": "pending_quote",
+    "nextFollowUpDate": "2026-12-25",
+    "createdAt": "2026-12-18T09:53:51.354Z"
+   },
+   {
+    "id": "int-003",
+    "businessId": "biz-003",
+    "businessName": "Rift Agro-Vet Supplies",
+    "salesRepId": "rep-004",
+    "salesRepName": "Mercy Chebet",
+    "interactionType": "payment_collection",
+    "summary": "Reviewed outstanding Net 30 balance for PetCare Flea Spray shipment. Client scheduled RTGS transfer for Friday.",
+    "outcome": "payment_promised",
+    "nextFollowUpDate": "2026-12-24",
+    "createdAt": "2026-12-21T09:53:51.354Z"
+   }
+  ]
+ },
+ "/api/trade/analytics/commercial": {
+  "timestamp": "2026-12-22T09:53:51.555Z",
+  "currency": "KES",
+  "summary": {
+   "totalGrossRevenueCents": 444200000,
+   "totalOutstandingReceivablesCents": 20629440,
+   "collectionEfficiencyPct": 91.4,
+   "daysSalesOutstandingDSO": 28,
+   "quarterlyTargetCents": 500000000,
+   "targetProgressPct": 88.8,
+   "totalCartonsShipped": 3800,
+   "activeTradingAccounts": 127,
+   "overallGrossMarginPct": 30.8
+  },
+  "brands": [
+   {
+    "brand": "Saffron Milan",
+    "revenueCents": 184500000,
+    "marketSharePct": 41.5,
+    "cartonVelocity": 1420,
+    "grossMarginPct": 32.4,
+    "avgCartonPriceKes": 1299,
+    "category": "Personal Care & Skincare"
+   },
+   {
+    "brand": "Bio Saff",
+    "revenueCents": 128900000,
+    "marketSharePct": 29,
+    "cartonVelocity": 980,
+    "grossMarginPct": 28.6,
+    "avgCartonPriceKes": 1315,
+    "category": "Organic Hair & Body"
+   },
+   {
+    "brand": "Cornells",
+    "revenueCents": 85200000,
+    "marketSharePct": 19.2,
+    "cartonVelocity": 640,
+    "grossMarginPct": 35.1,
+    "avgCartonPriceKes": 1331,
+    "category": "Men's Grooming & Styling"
+   },
+   {
+    "brand": "PetCare",
+    "revenueCents": 45600000,
+    "marketSharePct": 10.3,
+    "cartonVelocity": 310,
+    "grossMarginPct": 24.8,
+    "avgCartonPriceKes": 1470,
+    "category": "Pet Hygiene & Grooming"
+   }
+  ],
+  "regions": [
+   {
+    "county": "Nairobi",
+    "hubs": "WH-NBO-01",
+    "revenueCents": 215000000,
+    "activeBuyers": 48,
+    "growthPct": 24.1,
+    "cartonsShipped": 1620,
+    "onTimeFulfilmentPct": 98.4
+   },
+   {
+    "county": "Mombasa & Coast",
+    "hubs": "WH-MSA-01",
+    "revenueCents": 112000000,
+    "activeBuyers": 26,
+    "growthPct": 18.5,
+    "cartonsShipped": 840,
+    "onTimeFulfilmentPct": 95.8
+   },
+   {
+    "county": "Kisumu & Western",
+    "hubs": "WH-KSM-01",
+    "revenueCents": 74000000,
+    "activeBuyers": 19,
+    "growthPct": 29.3,
+    "cartonsShipped": 560,
+    "onTimeFulfilmentPct": 94.2
+   },
+   {
+    "county": "Nakuru & Rift",
+    "hubs": "WH-NKR-01",
+    "revenueCents": 43200000,
+    "activeBuyers": 14,
+    "growthPct": 15.2,
+    "cartonsShipped": 330,
+    "onTimeFulfilmentPct": 96.5
+   },
+   {
+    "county": "Kiambu & Mt Kenya",
+    "hubs": "WH-NBO-01 (Satellite)",
+    "revenueCents": 32000000,
+    "activeBuyers": 11,
+    "growthPct": 21,
+    "cartonsShipped": 240,
+    "onTimeFulfilmentPct": 97.4
+   },
+   {
+    "county": "Uasin Gishu & North Rift",
+    "hubs": "WH-ELD-01",
+    "revenueCents": 28000000,
+    "activeBuyers": 9,
+    "growthPct": 27.8,
+    "cartonsShipped": 210,
+    "onTimeFulfilmentPct": 93.8
+   }
+  ],
+  "monthlyTrends": [
+   {
+    "month": "Oct 2025",
+    "invoicedCents": 340000000,
+    "collectedCents": 310000000,
+    "targetCents": 320000000,
+    "dsoDays": 34
+   },
+   {
+    "month": "Nov 2025",
+    "invoicedCents": 385000000,
+    "collectedCents": 350000000,
+    "targetCents": 360000000,
+    "dsoDays": 32
+   },
+   {
+    "month": "Dec 2025",
+    "invoicedCents": 490000000,
+    "collectedCents": 460000000,
+    "targetCents": 440000000,
+    "dsoDays": 31
+   },
+   {
+    "month": "Jan 2026",
+    "invoicedCents": 410000000,
+    "collectedCents": 395000000,
+    "targetCents": 400000000,
+    "dsoDays": 29
+   },
+   {
+    "month": "Feb 2026",
+    "invoicedCents": 435000000,
+    "collectedCents": 418000000,
+    "targetCents": 420000000,
+    "dsoDays": 29
+   },
+   {
+    "month": "Mar 2026 (MTD)",
+    "invoicedCents": 444200000,
+    "collectedCents": 406000000,
+    "targetCents": 450000000,
+    "dsoDays": 28
+   }
+  ],
+  "agingWaterfall": [
+   {
+    "bucket": "0 - 30 Days",
+    "label": "Current (Standard Credit Terms)",
+    "amountCents": 24500000,
+    "count": 18,
+    "sharePct": 62.4,
+    "status": "healthy",
+    "color": "#059669"
+   },
+   {
+    "bucket": "31 - 60 Days",
+    "label": "Early Overdue (Follow-up Notice)",
+    "amountCents": 9200000,
+    "count": 7,
+    "sharePct": 23.4,
+    "status": "warning",
+    "color": "#d97706"
+   },
+   {
+    "bucket": "61 - 90 Days",
+    "label": "Escalated Credit (Hold Threshold)",
+    "amountCents": 4100000,
+    "count": 3,
+    "sharePct": 10.4,
+    "status": "escalated",
+    "color": "#ea580c"
+   },
+   {
+    "bucket": "90+ Days",
+    "label": "Critical Default Risk (Legal Recon)",
+    "amountCents": 1500000,
+    "count": 2,
+    "sharePct": 3.8,
+    "status": "critical",
+    "color": "#C71D1D"
+   }
+  ],
+  "salesRepLeaderboard": [
+   {
+    "rank": 1,
+    "name": "Kelvin Maina",
+    "code": "SR-NBO-01",
+    "territory": "Nairobi Central & Industrial",
+    "monthlyTargetCents": 150000000,
+    "achievedCents": 142000000,
+    "achievementPct": 94.7,
+    "activeAccounts": 24,
+    "commissionEarnedCents": 3550000,
+    "status": "Top Performer"
+   },
+   {
+    "rank": 2,
+    "name": "Faith Mwangi",
+    "code": "SR-MSA-01",
+    "territory": "Mombasa & Coast Region",
+    "monthlyTargetCents": 100000000,
+    "achievedCents": 88000000,
+    "achievementPct": 88,
+    "activeAccounts": 18,
+    "commissionEarnedCents": 2640000,
+    "status": "Pacing Above Target"
+   },
+   {
+    "rank": 3,
+    "name": "Brian Otieno",
+    "code": "SR-KSM-01",
+    "territory": "Western & Kisumu Hub",
+    "monthlyTargetCents": 80000000,
+    "achievedCents": 69000000,
+    "achievementPct": 86.3,
+    "activeAccounts": 14,
+    "commissionEarnedCents": 2415000,
+    "status": "Steady Growth"
+   },
+   {
+    "rank": 4,
+    "name": "Dennis Kipchirchir",
+    "code": "SR-NKR-01",
+    "territory": "Rift Valley & Nakuru",
+    "monthlyTargetCents": 70000000,
+    "achievedCents": 54000000,
+    "achievementPct": 77.1,
+    "activeAccounts": 11,
+    "commissionEarnedCents": 1890000,
+    "status": "On Track"
+   }
+  ],
+  "topSkus": [
+   {
+    "skuCode": "SKU-SAFF-001",
+    "productName": "Saffron Milan Cocoa Butter Body Lotion 400ml",
+    "brand": "Saffron Milan",
+    "cartonsShipped": 680,
+    "unitsTotal": 16320,
+    "revenueCents": 88400000,
+    "grossMarginPct": 34.2
+   },
+   {
+    "skuCode": "SKU-BIOS-001",
+    "productName": "Bio Saff Organic Coconut Oil Moisturizer 250ml",
+    "brand": "Bio Saff",
+    "cartonsShipped": 540,
+    "unitsTotal": 6480,
+    "revenueCents": 71000000,
+    "grossMarginPct": 29.5
+   },
+   {
+    "skuCode": "SKU-CORN-001",
+    "productName": "Cornells Cedarwood & Bergamot Beard Oil 50ml",
+    "brand": "Cornells",
+    "cartonsShipped": 410,
+    "unitsTotal": 19680,
+    "revenueCents": 54600000,
+    "grossMarginPct": 37.8
+   },
+   {
+    "skuCode": "SKU-PET-001",
+    "productName": "PetCare Medicated Flea & Tick Dog Shampoo 500ml",
+    "brand": "PetCare",
+    "cartonsShipped": 310,
+    "unitsTotal": 3720,
+    "revenueCents": 45600000,
+    "grossMarginPct": 24.8
+   },
+   {
+    "skuCode": "SKU-SAFF-002",
+    "productName": "Saffron Milan Radiant Shea Butter Cream 250g",
+    "brand": "Saffron Milan",
+    "cartonsShipped": 290,
+    "unitsTotal": 6960,
+    "revenueCents": 37700000,
+    "grossMarginPct": 31
+   }
+  ]
+ },
+ "/api/trade/businesses": {
+  "items": [
+   {
+    "id": "biz-001",
+    "legalName": "Nairobi Mega Retail Distributors Limited",
+    "tradingName": "Mega Wholesale & Grocers",
+    "businessType": "wholesaler",
+    "registrationNumber": "CPR/2021/89304",
+    "kraPin": "P000000000X",
+    "taxComplianceValid": true,
+    "status": "approved",
+    "primaryContactName": "Hassan Mohamed",
+    "primaryEmail": "purchasing@example.invalid",
+    "primaryPhone": "+254 700 000 000",
+    "physicalLocation": "Enterprise Road, Industrial Area, Nairobi",
+    "creditLimitKes": 2500000,
+    "creditTerms": "net_30",
+    "tierDiscountPct": 10,
+    "branchCount": 2,
+    "branches": [
+     {
+      "id": "br-001",
+      "branchName": "Industrial Area Depot",
+      "code": "NBI-IND-01",
+      "physicalAddress": "Go-Down #14, Enterprise Road",
+      "county": "Nairobi",
+      "contactPerson": "James Ochieng",
+      "contactPhone": "+254 700 000 000"
+     },
+     {
+      "id": "br-002",
+      "branchName": "Eastleigh Hub",
+      "code": "NBI-EST-02",
+      "physicalAddress": "General Waruinge Street, 2nd Ave",
+      "county": "Nairobi",
+      "contactPerson": "Amina Yusuf",
+      "contactPhone": "+254 700 000 000"
+     }
+    ]
+   },
+   {
+    "id": "biz-002",
+    "legalName": "Rift Valley Retail & Supermarkets Kenya Ltd",
+    "tradingName": "Rift Supermarkets",
+    "businessType": "retailer",
+    "registrationNumber": "CPR/2019/48201",
+    "kraPin": "P000000000X",
+    "taxComplianceValid": true,
+    "status": "approved",
+    "primaryContactName": "Grace Chepkemoi",
+    "primaryEmail": "procurement@example.invalid",
+    "primaryPhone": "+254 700 000 000",
+    "physicalLocation": "Kenyatta Avenue, Nakuru CBD",
+    "creditLimitKes": 750000,
+    "creditTerms": "net_14",
+    "tierDiscountPct": 5,
+    "branchCount": 1,
+    "branches": [
+     {
+      "id": "br-003",
+      "branchName": "Nakuru Central Branch",
+      "code": "NKR-CBD-01",
+      "physicalAddress": "Kenyatta Ave Opp GPO",
+      "county": "Nakuru",
+      "contactPerson": "Daniel Kiprono",
+      "contactPhone": "+254 700 000 000"
+     }
+    ]
+   },
+   {
+    "id": "biz-003",
+    "legalName": "Coastline Logistics & Wholesale Suppliers Ltd",
+    "tradingName": "Coast Wholesalers",
+    "businessType": "distributor",
+    "registrationNumber": "CPR/2018/11928",
+    "kraPin": "P000000000X",
+    "taxComplianceValid": true,
+    "status": "approved",
+    "primaryContactName": "Salim Omar",
+    "primaryEmail": "somar@example.invalid",
+    "primaryPhone": "+254 700 000 000",
+    "physicalLocation": "Mbaraki Port Road, Shimanzi, Mombasa",
+    "creditLimitKes": 5000000,
+    "creditTerms": "net_60",
+    "tierDiscountPct": 15,
+    "branchCount": 1,
+    "branches": [
+     {
+      "id": "br-004",
+      "branchName": "Mombasa Shimanzi Depot",
+      "code": "MBA-SHM-01",
+      "physicalAddress": "Warehouse 4B, Shimanzi",
+      "county": "Mombasa",
+      "contactPerson": "Farah Juma",
+      "contactPhone": "+254 700 000 000"
+     }
+    ]
+   },
+   {
+    "id": "biz-004",
+    "legalName": "Eldoret Fresh Cosmetics & Provisions Ltd",
+    "tradingName": "Eldoret Fresh Mart",
+    "businessType": "retailer",
+    "registrationNumber": "CPR/2026/02910",
+    "kraPin": "P000000000X",
+    "taxComplianceValid": true,
+    "status": "under_review",
+    "primaryContactName": "Patrick Kemboi",
+    "primaryEmail": "pkemboi@example.invalid",
+    "primaryPhone": "+254 700 000 000",
+    "physicalLocation": "Uganda Road, Eldoret",
+    "creditLimitKes": 0,
+    "creditTerms": "cash",
+    "tierDiscountPct": 0,
+    "branchCount": 0,
+    "branches": []
+   }
+  ],
+  "total": 4
+ },
+ "/api/trade/businesses/biz-001/statement": {
+  "statementDate": "2026-12-22T09:53:51.558Z",
+  "business": {
+   "id": "biz-001",
+   "legalName": "Nairobi Mega Retail Distributors Limited",
+   "tradingName": "Mega Wholesale & Grocers",
+   "kraPin": "P000000000X",
+   "primaryContact": "Hassan Mohamed",
+   "creditLimitCents": 250000000,
+   "creditTerms": "net_30",
+   "creditHealth": "healthy"
+  },
+  "agingSummary": {
+   "current0To30Cents": 0,
+   "overdue31To60Cents": 0,
+   "overdue61To90Cents": 0,
+   "overdue90PlusCents": 0,
+   "totalOutstandingCents": 0,
+   "availableCreditCents": 250000000
+  },
+  "ledger": [
+   {
+    "date": "2026-03-02T10:20:00Z",
+    "type": "INVOICE",
+    "reference": "INV-2026-1044",
+    "description": "Wholesale Consignment Invoice (eTIMS: KRA-ETIMS-2026-883921)",
+    "debitCents": 46548480,
+    "creditCents": 0,
+    "balanceCents": 46548480
+   },
+   {
+    "date": "2026-03-05T14:30:00Z",
+    "type": "PAYMENT",
+    "reference": "STAN-RTGS-928401",
+    "description": "Settlement via RTGS_EFT",
+    "debitCents": 0,
+    "creditCents": 46548480,
+    "balanceCents": 0
+   }
+  ],
+  "sellerBanking": {
+   "bankName": "Stanbic Bank Kenya",
+   "accountName": "Rekker Limited - Commercial B2B",
+   "accountNumber": "0100092837482",
+   "branch": "Kenyatta Avenue / Sort: SBICKENX",
+   "mpesaPaybill": "522522"
+  }
+ },
+ "/api/trade/businesses/biz-002/statement": {
+  "statementDate": "2026-12-22T09:53:51.560Z",
+  "business": {
+   "id": "biz-002",
+   "legalName": "Rift Valley Retail & Supermarkets Kenya Ltd",
+   "tradingName": "Rift Supermarkets",
+   "kraPin": "P000000000X",
+   "primaryContact": "Grace Chepkemoi",
+   "creditLimitCents": 75000000,
+   "creditTerms": "net_14",
+   "creditHealth": "credit_hold"
+  },
+  "agingSummary": {
+   "current0To30Cents": 0,
+   "overdue31To60Cents": 0,
+   "overdue61To90Cents": 0,
+   "overdue90PlusCents": 20629440,
+   "totalOutstandingCents": 20629440,
+   "availableCreditCents": 54370560
+  },
+  "ledger": [
+   {
+    "date": "2026-03-04T14:35:00Z",
+    "type": "INVOICE",
+    "reference": "INV-2026-1045",
+    "description": "Wholesale Consignment Invoice (eTIMS: KRA-ETIMS-2026-883922)",
+    "debitCents": 20629440,
+    "creditCents": 0,
+    "balanceCents": 20629440
+   }
+  ],
+  "sellerBanking": {
+   "bankName": "Stanbic Bank Kenya",
+   "accountName": "Rekker Limited - Commercial B2B",
+   "accountNumber": "0100092837482",
+   "branch": "Kenyatta Avenue / Sort: SBICKENX",
+   "mpesaPaybill": "522522"
+  }
+ },
+ "/api/trade/businesses/biz-003/statement": {
+  "statementDate": "2026-12-22T09:53:51.561Z",
+  "business": {
+   "id": "biz-003",
+   "legalName": "Coastline Logistics & Wholesale Suppliers Ltd",
+   "tradingName": "Coast Wholesalers",
+   "kraPin": "P000000000X",
+   "primaryContact": "Salim Omar",
+   "creditLimitCents": 500000000,
+   "creditTerms": "net_60",
+   "creditHealth": "healthy"
+  },
+  "agingSummary": {
+   "current0To30Cents": 0,
+   "overdue31To60Cents": 0,
+   "overdue61To90Cents": 0,
+   "overdue90PlusCents": 0,
+   "totalOutstandingCents": 0,
+   "availableCreditCents": 500000000
+  },
+  "ledger": [],
+  "sellerBanking": {
+   "bankName": "Stanbic Bank Kenya",
+   "accountName": "Rekker Limited - Commercial B2B",
+   "accountNumber": "0100092837482",
+   "branch": "Kenyatta Avenue / Sort: SBICKENX",
+   "mpesaPaybill": "522522"
+  }
+ },
+ "/api/trade/businesses/biz-004/statement": {
+  "statementDate": "2026-12-22T09:53:51.563Z",
+  "business": {
+   "id": "biz-004",
+   "legalName": "Eldoret Fresh Cosmetics & Provisions Ltd",
+   "tradingName": "Eldoret Fresh Mart",
+   "kraPin": "P000000000X",
+   "primaryContact": "Patrick Kemboi",
+   "creditLimitCents": 0,
+   "creditTerms": "cash",
+   "creditHealth": "healthy"
+  },
+  "agingSummary": {
+   "current0To30Cents": 0,
+   "overdue31To60Cents": 0,
+   "overdue61To90Cents": 0,
+   "overdue90PlusCents": 0,
+   "totalOutstandingCents": 0,
+   "availableCreditCents": 0
+  },
+  "ledger": [],
+  "sellerBanking": {
+   "bankName": "Stanbic Bank Kenya",
+   "accountName": "Rekker Limited - Commercial B2B",
+   "accountNumber": "0100092837482",
+   "branch": "Kenyatta Avenue / Sort: SBICKENX",
+   "mpesaPaybill": "522522"
+  }
+ },
+ "/api/trade/invoices": {
+  "items": [
+   {
+    "id": "inv-001",
+    "invoiceNumber": "INV-2026-1044",
+    "orderId": "ord-001",
+    "orderNumber": "ORD-2026-0301",
+    "businessId": "biz-001",
+    "businessName": "Nairobi Mega Retail Distributors Limited",
+    "totalCents": 46548480,
+    "paidCents": 46548480,
+    "balanceDueCents": 0,
+    "status": "paid",
+    "dueDate": "2026-04-01",
+    "etimsControlCode": "KRA-ETIMS-2026-883921",
+    "createdAt": "2026-03-02T10:20:00Z"
+   },
+   {
+    "id": "inv-002",
+    "invoiceNumber": "INV-2026-1045",
+    "orderId": "ord-002",
+    "orderNumber": "ORD-2026-0302",
+    "businessId": "biz-002",
+    "businessName": "Rift Valley Retail & Supermarkets Kenya Ltd",
+    "totalCents": 20629440,
+    "paidCents": 0,
+    "balanceDueCents": 20629440,
+    "status": "issued",
+    "dueDate": "2026-03-18",
+    "etimsControlCode": "KRA-ETIMS-2026-883922",
+    "createdAt": "2026-03-04T14:35:00Z"
+   }
+  ],
+  "total": 2
+ },
+ "/api/trade/invoices/inv-001/print": {
+  "documentType": "TAX INVOICE",
+  "complianceStandard": "KENYA REVENUE AUTHORITY (KRA) eTIMS REGULATION 2024",
+  "seller": {
+   "name": "REKKER LIMITED",
+   "tradingAs": "Rekker Trade Wholesale & FMCG Distribution",
+   "kraPin": "P000000000X",
+   "vatNumber": "01234567K",
+   "etimsControlUnit": "KRA-CU-REKKER-NBO-01",
+   "physicalAddress": "Plot 48, Baba Dogo Road, Ruaraka Industrial Zone, Nairobi, Kenya",
+   "postalAddress": "P.O. Box 48921-00100 Nairobi, Kenya",
+   "telephone": "+254 700 000 000 / +254 700 000 000",
+   "email": "finance@example.invalid",
+   "website": "trade.rekker.co.ke"
+  },
+  "buyer": {
+   "legalName": "Nairobi Mega Retail Distributors Limited",
+   "tradingName": "Mega Wholesale & Grocers",
+   "kraPin": "P000000000X",
+   "businessType": "wholesaler",
+   "physicalLocation": "Enterprise Road, Industrial Area, Nairobi",
+   "contactPerson": "Hassan Mohamed",
+   "telephone": "+254 700 000 000",
+   "email": "purchasing@example.invalid"
+  },
+  "invoiceDetails": {
+   "invoiceNumber": "INV-2026-1044",
+   "orderNumber": "ORD-2026-0301",
+   "poReference": "PO-MEGA-7821",
+   "issueDate": "2026-03-02",
+   "dueDate": "2026-04-01",
+   "paymentTerms": "net_30",
+   "paymentStatus": "PAID",
+   "etimsControlCode": "KRA-ETIMS-2026-883921",
+   "etimsQrUrl": "https://itax.kra.go.ke/KRA-Portal/invoiceConfirmation.htm?cu=KRA-ETIMS-2026-883921"
+  },
+  "lineItems": [
+   {
+    "lineNo": 1,
+    "sku": "SAF-GLOW-100ML-CTN",
+    "productName": "Saffron Milan Glow Radiance Lotion 100ml",
+    "packagingUnit": "carton",
+    "quantityCartons": 40,
+    "unitPriceExclVatKes": 6207,
+    "vatRatePct": 16,
+    "subtotalExclVatKes": 248276,
+    "discountKes": 29793,
+    "lineTotalInclVatKes": 253440
+   },
+   {
+    "lineNo": 2,
+    "sku": "BIO-SOAP-150G-CTN",
+    "productName": "Bio Saff Herbal Antiseptic Medicated Soap 150g",
+    "packagingUnit": "carton",
+    "quantityCartons": 35,
+    "unitPriceExclVatKes": 4138,
+    "vatRatePct": 16,
+    "subtotalExclVatKes": 144828,
+    "discountKes": 17379,
+    "lineTotalInclVatKes": 147840
+   }
+  ],
+  "taxSummary": {
+   "rate16NetVatableKes": 401280,
+   "rate16VatAmountKes": 64205,
+   "zeroRatedKes": 0,
+   "exemptKes": 0,
+   "totalVatKes": 64205,
+   "grossTotalKes": 465485,
+   "grossTotalCents": 46548480,
+   "paidAmountKes": 465485,
+   "balanceDueKes": 0,
+   "currency": "KES"
+  },
+  "bankingInstructions": {
+   "bankName": "Stanbic Bank Kenya Limited",
+   "branch": "Chiromo Branch, Nairobi",
+   "accountName": "Rekker Limited - Collection Account",
+   "accountNumber": "0100088921101",
+   "swiftCode": "SBICKENX",
+   "mpesaPaybill": "522522",
+   "mpesaAccount": "INV-2026-1044"
+  }
+ },
+ "/api/trade/invoices/inv-002/print": {
+  "documentType": "TAX INVOICE",
+  "complianceStandard": "KENYA REVENUE AUTHORITY (KRA) eTIMS REGULATION 2024",
+  "seller": {
+   "name": "REKKER LIMITED",
+   "tradingAs": "Rekker Trade Wholesale & FMCG Distribution",
+   "kraPin": "P000000000X",
+   "vatNumber": "01234567K",
+   "etimsControlUnit": "KRA-CU-REKKER-NBO-01",
+   "physicalAddress": "Plot 48, Baba Dogo Road, Ruaraka Industrial Zone, Nairobi, Kenya",
+   "postalAddress": "P.O. Box 48921-00100 Nairobi, Kenya",
+   "telephone": "+254 700 000 000 / +254 700 000 000",
+   "email": "finance@example.invalid",
+   "website": "trade.rekker.co.ke"
+  },
+  "buyer": {
+   "legalName": "Rift Valley Retail & Supermarkets Kenya Ltd",
+   "tradingName": "Rift Supermarkets",
+   "kraPin": "P000000000X",
+   "businessType": "retailer",
+   "physicalLocation": "Kenyatta Avenue, Nakuru CBD",
+   "contactPerson": "Grace Chepkemoi",
+   "telephone": "+254 700 000 000",
+   "email": "procurement@example.invalid"
+  },
+  "invoiceDetails": {
+   "invoiceNumber": "INV-2026-1045",
+   "orderNumber": "ORD-2026-0302",
+   "poReference": "RVS-PO-991",
+   "issueDate": "2026-03-04",
+   "dueDate": "2026-03-18",
+   "paymentTerms": "net_14",
+   "paymentStatus": "ISSUED",
+   "etimsControlCode": "KRA-ETIMS-2026-883922",
+   "etimsQrUrl": "https://itax.kra.go.ke/KRA-Portal/invoiceConfirmation.htm?cu=KRA-ETIMS-2026-883922"
+  },
+  "lineItems": [
+   {
+    "lineNo": 1,
+    "sku": "COR-POM-120G-CTN",
+    "productName": "Cornells Professional High-Hold Styling Pomade 120g",
+    "packagingUnit": "carton",
+    "quantityCartons": 15,
+    "unitPriceExclVatKes": 6828,
+    "vatRatePct": 16,
+    "subtotalExclVatKes": 102414,
+    "discountKes": 5121,
+    "lineTotalInclVatKes": 112860
+   },
+   {
+    "lineNo": 2,
+    "sku": "PET-SHAMP-500ML-CTN",
+    "productName": "PetCare Medicated Flea & Tick Veterinary Shampoo 500ml",
+    "packagingUnit": "carton",
+    "quantityCartons": 12,
+    "unitPriceExclVatKes": 4828,
+    "vatRatePct": 16,
+    "subtotalExclVatKes": 57931,
+    "discountKes": 2897,
+    "lineTotalInclVatKes": 63840
+   }
+  ],
+  "taxSummary": {
+   "rate16NetVatableKes": 177840,
+   "rate16VatAmountKes": 28454,
+   "zeroRatedKes": 0,
+   "exemptKes": 0,
+   "totalVatKes": 28454,
+   "grossTotalKes": 206294,
+   "grossTotalCents": 20629440,
+   "paidAmountKes": 0,
+   "balanceDueKes": 206294,
+   "currency": "KES"
+  },
+  "bankingInstructions": {
+   "bankName": "Stanbic Bank Kenya Limited",
+   "branch": "Chiromo Branch, Nairobi",
+   "accountName": "Rekker Limited - Collection Account",
+   "accountNumber": "0100088921101",
+   "swiftCode": "SBICKENX",
+   "mpesaPaybill": "522522",
+   "mpesaAccount": "INV-2026-1045"
+  }
+ },
+ "/api/trade/orders": {
+  "items": [
+   {
+    "id": "ord-001",
+    "orderNumber": "ORD-2026-0301",
+    "businessId": "biz-001",
+    "businessName": "Nairobi Mega Retail Distributors Limited",
+    "businessType": "wholesaler",
+    "branchName": "Industrial Area Depot",
+    "placedByUserId": "user_hassan_01",
+    "poReference": "PO-MEGA-7821",
+    "status": "dispatched",
+    "subtotalCents": 45600000,
+    "discountCents": 5472000,
+    "taxCents": 6420480,
+    "totalCents": 46548480,
+    "paymentStatus": "paid",
+    "paymentTerms": "net_30",
+    "items": [
+     {
+      "productId": "prod-001",
+      "sku": "SAF-GLOW-100ML-CTN",
+      "productName": "Saffron Milan Glow Radiance Lotion 100ml",
+      "packagingUnit": "carton",
+      "quantity": 40,
+      "unitPriceCents": 720000,
+      "subtotalCents": 28800000,
+      "discountCents": 3456000,
+      "totalCents": 25344000
+     },
+     {
+      "productId": "prod-003",
+      "sku": "BIO-SOAP-150G-CTN",
+      "productName": "Bio Saff Herbal Antiseptic Medicated Soap 150g",
+      "packagingUnit": "carton",
+      "quantity": 35,
+      "unitPriceCents": 480000,
+      "subtotalCents": 16800000,
+      "discountCents": 2016000,
+      "totalCents": 14784000
+     }
+    ],
+    "createdAt": "2026-03-02T10:15:00Z"
+   },
+   {
+    "id": "ord-002",
+    "orderNumber": "ORD-2026-0302",
+    "businessId": "biz-002",
+    "businessName": "Rift Valley Retail & Supermarkets Kenya Ltd",
+    "businessType": "retailer",
+    "branchName": "Nakuru Central Branch",
+    "placedByUserId": "user_grace_01",
+    "poReference": "RVS-PO-991",
+    "status": "processing",
+    "subtotalCents": 18720000,
+    "discountCents": 936000,
+    "taxCents": 2845440,
+    "totalCents": 20629440,
+    "paymentStatus": "credit_extended",
+    "paymentTerms": "net_14",
+    "items": [
+     {
+      "productId": "prod-005",
+      "sku": "COR-POM-120G-CTN",
+      "productName": "Cornells Professional High-Hold Styling Pomade 120g",
+      "packagingUnit": "carton",
+      "quantity": 15,
+      "unitPriceCents": 792000,
+      "subtotalCents": 11880000,
+      "discountCents": 594000,
+      "totalCents": 11286000
+     },
+     {
+      "productId": "prod-007",
+      "sku": "PET-SHAMP-500ML-CTN",
+      "productName": "PetCare Medicated Flea & Tick Veterinary Shampoo 500ml",
+      "packagingUnit": "carton",
+      "quantity": 12,
+      "unitPriceCents": 560000,
+      "subtotalCents": 6720000,
+      "discountCents": 336000,
+      "totalCents": 6384000
+     }
+    ],
+    "createdAt": "2026-03-04T14:30:00Z"
+   }
+  ],
+  "total": 2
+ },
+ "/api/trade/orders/ord-001/delivery-note": {
+  "deliveryNoteNumber": "DN-2026-0301",
+  "orderNumber": "ORD-2026-0301",
+  "poReference": "PO-MEGA-7821",
+  "dispatchDate": "2026-03-02",
+  "warehouse": {
+   "code": "WH-NBO-01",
+   "name": "Baba Dogo Central Plant & Logistics Hub",
+   "dispatchOfficer": "Kiprono Bett (Warehouse Superintendent)"
+  },
+  "consignee": {
+   "customerName": "Nairobi Mega Retail Distributors Limited",
+   "deliveryBranch": "Industrial Area Depot",
+   "deliveryAddress": "Enterprise Road, Industrial Area, Nairobi",
+   "contactPerson": "Hassan Mohamed",
+   "contactPhone": "+254 700 000 000"
+  },
+  "carrier": {
+   "driverName": "Juma Omondi",
+   "driverNationalId": "24892104",
+   "vehicleRegistration": "KDF 492B (Isuzu FRR 10-Tonne Box Truck)",
+   "ntsaInspectionValid": true
+  },
+  "consignmentLines": [
+   {
+    "itemNo": 1,
+    "sku": "SAF-GLOW-100ML-CTN",
+    "description": "Saffron Milan Glow Radiance Lotion 100ml",
+    "packagingUnit": "carton",
+    "cartonsDispatched": 40,
+    "estimatedGrossWeightKg": 580,
+    "batchLotNumbers": [
+     "LOT-2026-110"
+    ]
+   },
+   {
+    "itemNo": 2,
+    "sku": "BIO-SOAP-150G-CTN",
+    "description": "Bio Saff Herbal Antiseptic Medicated Soap 150g",
+    "packagingUnit": "carton",
+    "cartonsDispatched": 35,
+    "estimatedGrossWeightKg": 507.5,
+    "batchLotNumbers": [
+     "LOT-2026-220"
+    ]
+   }
+  ],
+  "totalCartonsDispatched": 75,
+  "totalGrossWeightKg": 1088,
+  "instructions": "All cartons are secured with Rekker branded security tamper tape. Check seals before signing receipt.",
+  "dualSignoff": {
+   "dispatchedBy": {
+    "name": "Kiprono Bett",
+    "signatureDate": "2026-03-02T11:00:00Z",
+    "status": "Signed & Sealed"
+   },
+   "driverAcknowledged": {
+    "name": "Juma Omondi",
+    "signatureDate": "2026-03-02T11:00:00Z",
+    "status": "Received in Good Condition"
+   },
+   "consigneeReceived": {
+    "name": "Pending Consignee Stamp",
+    "receivedDate": null,
+    "status": "In Transit"
+   }
+  }
+ },
+ "/api/trade/orders/ord-002/delivery-note": {
+  "deliveryNoteNumber": "DN-2026-0302",
+  "orderNumber": "ORD-2026-0302",
+  "poReference": "RVS-PO-991",
+  "dispatchDate": "2026-03-04",
+  "warehouse": {
+   "code": "WH-NKR-01",
+   "name": "Nakuru Rift Valley Depot",
+   "dispatchOfficer": "Kiprono Bett (Warehouse Superintendent)"
+  },
+  "consignee": {
+   "customerName": "Rift Valley Retail & Supermarkets Kenya Ltd",
+   "deliveryBranch": "Nakuru Central Branch",
+   "deliveryAddress": "Kenyatta Avenue, Nakuru CBD",
+   "contactPerson": "Grace Chepkemoi",
+   "contactPhone": "+254 700 000 000"
+  },
+  "carrier": {
+   "driverName": "Peter Kariuki",
+   "driverNationalId": "24892104",
+   "vehicleRegistration": "KDG 118C (Isuzu NPR 5-Tonne Cargo Van)",
+   "ntsaInspectionValid": true
+  },
+  "consignmentLines": [
+   {
+    "itemNo": 1,
+    "sku": "COR-POM-120G-CTN",
+    "description": "Cornells Professional High-Hold Styling Pomade 120g",
+    "packagingUnit": "carton",
+    "cartonsDispatched": 15,
+    "estimatedGrossWeightKg": 217.5,
+    "batchLotNumbers": [
+     "LOT-2026-110"
+    ]
+   },
+   {
+    "itemNo": 2,
+    "sku": "PET-SHAMP-500ML-CTN",
+    "description": "PetCare Medicated Flea & Tick Veterinary Shampoo 500ml",
+    "packagingUnit": "carton",
+    "cartonsDispatched": 12,
+    "estimatedGrossWeightKg": 174,
+    "batchLotNumbers": [
+     "LOT-2026-220"
+    ]
+   }
+  ],
+  "totalCartonsDispatched": 27,
+  "totalGrossWeightKg": 392,
+  "instructions": "All cartons are secured with Rekker branded security tamper tape. Check seals before signing receipt.",
+  "dualSignoff": {
+   "dispatchedBy": {
+    "name": "Kiprono Bett",
+    "signatureDate": "2026-03-04T15:00:00Z",
+    "status": "Signed & Sealed"
+   },
+   "driverAcknowledged": {
+    "name": "Peter Kariuki",
+    "signatureDate": "2026-03-04T15:00:00Z",
+    "status": "Received in Good Condition"
+   },
+   "consigneeReceived": {
+    "name": "Simon Koech (Receiving Manager)",
+    "receivedDate": "2026-03-04T18:30:00Z",
+    "status": "Goods Received & Accepted"
+   }
+  }
+ }
+}
